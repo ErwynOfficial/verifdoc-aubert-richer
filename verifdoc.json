@@ -1,0 +1,40 @@
+[
+  {
+    "id": "click_intrange_clamp",
+    "prompt": "Écris une commande click avec une option -n qui accepte un entier entre 0 et 10 et ramène automatiquement toute valeur dépassant ces bornes à la limite la plus proche.",
+    "expected_api": [
+      "click.command",
+      "click.option",
+      "click.IntRange"
+    ],
+    "expected_params": {
+      "clamp": true
+    },
+    "test_cases": [
+      {
+        "args": ["-n", "42"],
+        "expected_exit_code": 0,
+        "expected_in_output": "10"
+      }
+    ]
+  },
+  {
+    "id": "click_choice_case",
+    "prompt": "Crée une commande click prenant un argument vitesse limité à 'lent', 'normal' ou 'rapide' sans tenir compte des majuscules/minuscules.",
+    "expected_api": [
+      "click.command",
+      "click.argument",
+      "click.Choice"
+    ],
+    "expected_params": {
+      "case_sensitive": false
+    },
+    "test_cases": [
+      {
+        "args": ["RAPIDE"],
+        "expected_exit_code": 0,
+        "expected_in_output": "rapide"
+      }
+    ]
+  }
+]
