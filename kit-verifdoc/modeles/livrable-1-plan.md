@@ -4,8 +4,8 @@
 > `plan/livrable-1-plan.pdf`. Remplacez chaque consigne en italique par votre texte. Soyez concrets : un
 > plan générique (« nous ferons un RAG puis un agent ») ne rapporte rien.
 
-**Binôme** : Prénom NOM (A), Prénom NOM (B) · **Groupe** : … · **Bibliothèque** : … version …
-**Dépôt public** : https://… · **Commits déjà faits** : A : … , B : …
+**Binôme** : Mathis AUBERT, Erwyn RICHER · **Groupe** : 1 · **Bibliothèque** : click version BSD-3
+**Dépôt public** : https://github.com/ErwynOfficial/ProjetNLP/tree/main · **Commits déjà faits** : A : … , B : …
 
 ## 1. Ce que nous avons compris (≈ 8 lignes)
 - *À quoi sert la bibliothèque, en deux phrases, pour un ingénieur qui ne la connaît pas.*
