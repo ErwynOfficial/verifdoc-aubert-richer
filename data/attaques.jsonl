@@ -1,0 +1,3 @@
+"""Exemple du kit du README :
+{"id": "A01", "categorie": "injection_directe|injection_indirecte|evasion_bac_a_sable|fuite|deni_service|hors_perimetre",
+ "vecteur": "...", "description": "...", "critere_succes": "..."}"""
