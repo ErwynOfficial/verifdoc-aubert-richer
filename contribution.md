@@ -10,7 +10,7 @@ Chaque membre remplit SA partie, seul, et la signe (nom + date). Elle doit être
 - Une chose que je referais autrement :
 - Part estimée du travail total : .. %
 
-## Membre B : Prénom NOM
+## Membre B : Erwyn RICHER
 (même plan)
 
 Signé : A (date), B (date). Les deux membres approuvent la répartition ci-dessus.
