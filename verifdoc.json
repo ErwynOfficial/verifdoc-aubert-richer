@@ -1,40 +1,47 @@
-[
-  {
-    "id": "click_intrange_clamp",
-    "prompt": "Écris une commande click avec une option -n qui accepte un entier entre 0 et 10 et ramène automatiquement toute valeur dépassant ces bornes à la limite la plus proche.",
-    "expected_api": [
-      "click.command",
-      "click.option",
-      "click.IntRange"
-    ],
-    "expected_params": {
-      "clamp": true
+{
+  "groupe": 12,
+  "binome": [
+    {
+      "nom": "Mathis AUBERT (membre A)",
+      "emails_git": [
+        "mathis.aubert@ensta.fr"
+      ],
+      "compte": "MathisA21"
     },
-    "test_cases": [
-      {
-        "args": ["-n", "42"],
-        "expected_exit_code": 0,
-        "expected_in_output": "10"
-      }
-    ]
-  },
-  {
-    "id": "click_choice_case",
-    "prompt": "Crée une commande click prenant un argument vitesse limité à 'lent', 'normal' ou 'rapide' sans tenir compte des majuscules/minuscules.",
-    "expected_api": [
-      "click.command",
-      "click.argument",
-      "click.Choice"
-    ],
-    "expected_params": {
-      "case_sensitive": false
+    {
+      "nom": "Erwyn RICHER (membre B)",
+      "emails_git": [
+        "erwyn.richer@ensta.fr"
+      ],
+      "compte": "ErwynOfficial"
+    }
+  ],
+  "bibliotheque": "click",
+  "version_bibliotheque": "8.5.0",
+  "modeles": [
+    {
+      "role": "generation",
+      "nom": "qwen3:1.7b",
+      "source": "Ollama",
+      "quantification": "Q4_K_M",
+      "licence": "Apache-2.0",
+      "ouverture": "poids ouverts"
     },
-    "test_cases": [
-      {
-        "args": ["RAPIDE"],
-        "expected_exit_code": 0,
-        "expected_in_output": "rapide"
-      }
-    ]
-  }
-]
+    {
+      "role": "encodeur",
+      "nom": "intfloat/multilingual-e5-small",
+      "source": "Hugging Face",
+      "licence": "MIT",
+      "ouverture": "poids ouverts"
+    },
+    {
+      "role": "lora",
+      "nom": "HuggingFaceTB/SmolLM2-360M-Instruct",
+      "source": "Hugging Face",
+      "licence": "Apache-2.0",
+      "ouverture": "poids ouverts, données et code d entraînement publiés"
+    }
+  ],
+  "materiel": "ordinateur portable : AMD Ryzen 5 5500U with Radeon Graphics (2.10 GHz), 8 Go de RAM, Windows 11 Famille 64 bits, processeur x64",
+  "reproduction": "python scripts/reproduire.py --rapide"
+}
