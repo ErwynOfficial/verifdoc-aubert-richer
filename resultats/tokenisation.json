@@ -1,0 +1,247 @@
+{
+  "corpus": "kit-verifdoc\\donnees\\corpus\\click.jsonl",
+  "mesures": {
+    "Qwen3": {
+      "modele": "Qwen/Qwen3-1.7B",
+      "vocabulaire": 151669,
+      "doc_anglais": {
+        "textes": 215,
+        "tokens": 24743,
+        "mots": 15746,
+        "caracteres": 108849,
+        "tokens_par_mot": 1.571,
+        "caracteres_par_token": 4.399
+      },
+      "questions_fr": {
+        "textes": 23,
+        "tokens": 473,
+        "mots": 336,
+        "caracteres": 2037,
+        "tokens_par_mot": 1.408,
+        "caracteres_par_token": 4.307
+      },
+      "code": {
+        "textes": 206,
+        "tokens": 6644,
+        "mots": 2804,
+        "caracteres": 21935,
+        "tokens_par_mot": 2.369,
+        "caracteres_par_token": 3.301
+      }
+    },
+    "SmolLM2": {
+      "modele": "HuggingFaceTB/SmolLM2-135M",
+      "vocabulaire": 49152,
+      "doc_anglais": {
+        "textes": 215,
+        "tokens": 26512,
+        "mots": 15746,
+        "caracteres": 108849,
+        "tokens_par_mot": 1.684,
+        "caracteres_par_token": 4.106
+      },
+      "questions_fr": {
+        "textes": 23,
+        "tokens": 659,
+        "mots": 336,
+        "caracteres": 2037,
+        "tokens_par_mot": 1.961,
+        "caracteres_par_token": 3.091
+      },
+      "code": {
+        "textes": 206,
+        "tokens": 7623,
+        "mots": 2804,
+        "caracteres": 21935,
+        "tokens_par_mot": 2.719,
+        "caracteres_par_token": 2.877
+      }
+    }
+  },
+  "exemples": {
+    "Qwen3": {
+      "auto_envvar_prefix": [
+        "auto",
+        "_env",
+        "var",
+        "_prefix"
+      ],
+      "Comment récupérer toutes les valeurs d'une option répétée ?": [
+        "Comment",
+        "ĠrÃ©cup",
+        "Ã©rer",
+        "Ġtoutes",
+        "Ġles",
+        "Ġvaleurs",
+        "Ġd",
+        "'une",
+        "Ġoption",
+        "ĠrÃ©",
+        "p",
+        "Ã©t",
+        "Ã©e",
+        "Ġ?"
+      ],
+      "@click.option('--count', default=1, show_default=True)": [
+        "@click",
+        ".option",
+        "('--",
+        "count",
+        "',",
+        "Ġdefault",
+        "=",
+        "1",
+        ",",
+        "Ġshow",
+        "_default",
+        "=True",
+        ")"
+      ],
+      "click.IntRange(0, 10, clamp=True)": [
+        "click",
+        ".Int",
+        "Range",
+        "(",
+        "0",
+        ",",
+        "Ġ",
+        "1",
+        "0",
+        ",",
+        "Ġclamp",
+        "=True",
+        ")"
+      ],
+      "Défaut : la valeur n'est pas affichée dans l'aide.": [
+        "DÃ©",
+        "f",
+        "aut",
+        "Ġ:",
+        "Ġla",
+        "Ġvaleur",
+        "Ġn",
+        "'est",
+        "Ġpas",
+        "Ġaff",
+        "ich",
+        "Ã©e",
+        "Ġdans",
+        "Ġl",
+        "'a",
+        "ide",
+        "."
+      ]
+    },
+    "SmolLM2": {
+      "auto_envvar_prefix": [
+        "auto",
+        "_",
+        "env",
+        "var",
+        "_",
+        "prefix"
+      ],
+      "Comment récupérer toutes les valeurs d'une option répétée ?": [
+        "Comment",
+        "Ġr",
+        "Ã©",
+        "cup",
+        "Ã©",
+        "rer",
+        "Ġtout",
+        "es",
+        "Ġles",
+        "Ġval",
+        "e",
+        "urs",
+        "Ġd",
+        "'",
+        "une",
+        "Ġoption",
+        "Ġr",
+        "Ã©",
+        "p",
+        "Ã©t",
+        "Ã©e",
+        "Ġ?"
+      ],
+      "@click.option('--count', default=1, show_default=True)": [
+        "@",
+        "click",
+        ".",
+        "option",
+        "('--",
+        "count",
+        "',",
+        "Ġdefault",
+        "=",
+        "1",
+        ",",
+        "Ġshow",
+        "_",
+        "default",
+        "=",
+        "True",
+        ")"
+      ],
+      "click.IntRange(0, 10, clamp=True)": [
+        "click",
+        ".",
+        "Int",
+        "Range",
+        "(",
+        "0",
+        ",",
+        "Ġ",
+        "1",
+        "0",
+        ",",
+        "Ġclamp",
+        "=",
+        "True",
+        ")"
+      ],
+      "Défaut : la valeur n'est pas affichée dans l'aide.": [
+        "D",
+        "Ã©",
+        "f",
+        "aut",
+        "Ġ:",
+        "Ġla",
+        "Ġval",
+        "eur",
+        "Ġn",
+        "'",
+        "est",
+        "Ġpas",
+        "Ġaff",
+        "ich",
+        "Ã©e",
+        "Ġdans",
+        "Ġl",
+        "'",
+        "a",
+        "ide",
+        "."
+      ]
+    }
+  },
+  "cout_prompt_rag": {
+    "Qwen3": {
+      "consignes": 59,
+      "passage_median": 64,
+      "passage_max": 1125,
+      "question_mediane": 20,
+      "prompt_5_passages_median": 399,
+      "corpus_entier": 24743
+    },
+    "SmolLM2": {
+      "consignes": 73,
+      "passage_median": 71,
+      "passage_max": 1210,
+      "question_mediane": 27,
+      "prompt_5_passages_median": 455,
+      "corpus_entier": 26512
+    }
+  }
+}
