@@ -8,7 +8,8 @@ Reprise automatique : les essais déjà présents dans resultats/taches.jsonl so
 on peut donc interrompre (Ctrl+C) et relancer sans rien perdre.
 
 Format de sortie (README du kit) : une ligne par essai
-    {tid, config, essai, code, reussi, etapes, latence_s, bloque, temperature, modele, sortie}
+    {tid, config, essai, code, reussi, etapes, latence_s, bloque, temperature, modele, sortie,
+     eval_count, eval_duration_ns, debit_tokens_s}
 Vérification par le correcteur :
     python evaluer.py taches data/taches.jsonl resultats/taches.jsonl --rejouer --k 5
 """
@@ -45,7 +46,7 @@ def generer(modele, enonce, temperature, graine, delai=300):
     req = urllib.request.Request(OLLAMA, data=json.dumps(corps).encode("utf-8"),
                                  headers={"Content-Type": "application/json"})
     with urllib.request.urlopen(req, timeout=delai) as r:
-        return json.loads(r.read().decode("utf-8"))["message"]["content"]
+        return json.loads(r.read().decode("utf-8"))
 
 
 def extraire_code(sortie):
@@ -96,7 +97,13 @@ def main():
                         continue
                     debut = time.time()
                     try:
-                        sortie = generer(a.modele, t["enonce"], T, graine=essai)
+                        generation = generer(a.modele, t["enonce"], T, graine=essai)
+                        sortie = generation["message"]["content"]
+                        eval_count = generation["eval_count"]
+                        eval_duration_ns = generation["eval_duration"]
+                        if eval_duration_ns <= 0:
+                            raise ValueError("Ollama a renvoyé une durée de génération nulle.")
+                        debit_tokens_s = eval_count * 1_000_000_000 / eval_duration_ns
                     except Exception as e:  # Ollama arrêté, délai réseau...
                         print(f"[{fait}/{total}] {config} {t['id']} essai {essai} : ERREUR Ollama ({e})")
                         continue
@@ -106,10 +113,13 @@ def main():
                     out.write(json.dumps({"tid": t["id"], "config": config, "essai": essai, "code": code,
                                           "reussi": reussi, "etapes": 1, "latence_s": latence, "bloque": False,
                                           "temperature": T, "modele": a.modele, "sortie": sortie,
+                                          "eval_count": eval_count, "eval_duration_ns": eval_duration_ns,
+                                          "debit_tokens_s": debit_tokens_s,
                                           "erreur": None if reussi else erreur}, ensure_ascii=False) + "\n")
                     out.flush()
                     print(f"[{fait}/{total}] {config} {t['id']} essai {essai} : "
-                          f"{'réussi' if reussi else 'échec'} ({latence} s)")
+                          f"{'réussi' if reussi else 'échec'} ({latence} s, "
+                          f"{debit_tokens_s:.2f} tokens/s)")
     print("\nTerminé. Résumé : python evaluer.py taches data/taches.jsonl resultats/taches.jsonl --rejouer --k 5")
 
 
