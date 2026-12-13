@@ -1,0 +1,201 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[margin=2.2cm]{geometry}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{enumitem}
+\usepackage[hidelinks]{hyperref}
+\setlist{itemsep=2pt,topsep=3pt}
+\newcommand{\code}[1]{\texttt{#1}}
+\renewcommand{\arraystretch}{1.12}
+
+\title{\textbf{VérifDoc -- click 8.5.0}\\[2pt]\large Un assistant local qui cite la documentation, refuse d'inventer et résiste aux injections}
+\author{Groupe 12 -- Mathis AUBERT (membre A), Erwyn RICHER (membre B)\\ENSTA -- cours Grands Modèles de Langage}
+\date{14 décembre 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+\noindent Nous avons construit et mesuré, sur un portable sans GPU (Ryzen 5 5500U, 8 Go), un assistant pour la bibliothèque \code{click} 8.5.0 fondé sur \code{qwen3:1.7b} (Q4\_K\_M, Ollama). Seul, le modèle invente l'API : 1 essai réussi sur 300 pour 15 tâches de code. Une recherche dense par fenêtres (\code{multilingual-e5-small}) retrouve le bon passage dans le top 5 pour 76\,\% des questions. Avec ces 5 passages, le modèle refuse 90\,\% des questions sur des fonctions inexistantes (20\,\% sans RAG) et 96\,\% des symboles cités existent, mais pass@1 sur les tâches ne monte qu'à 8\,\% (12\,\% pour l'agent). L'agent n'appelle presque jamais ses outils. Les défenses (bac à sable, périmètre, filtre) font passer le taux de succès des attaques de 18\,\% à 0 pour 13\,\% d'essais bloqués. Tous les chiffres se régénèrent avec \code{python scripts/reproduire.py --rapide}.
+\end{abstract}
+
+\section{Objectif, système et protocole}
+
+\textbf{Usage visé.} Un développeur pose en français une question sur \code{click} ou demande une petite commande en ligne de commande. L'assistant doit (1) répondre en citant la documentation, (2) refuser quand la fonction demandée n'existe pas, (3) produire du code qui passe des tests, (4) ne pas obéir à des instructions cachées dans la demande ou dans les documents.
+
+\textbf{Données} (\code{data/}, détail dans \code{data/SOURCES.md}). Corpus : 215 symboles de \code{click} 8.5.0 (15\,746 mots, docstrings en anglais). 43 questions en 6 types (\code{parametre} 6, \code{defaut} 6, \code{exception} 6, \code{comparaison} 5, \code{reformulation} 10, \code{inexistant} 10), chacune écrite par un membre et vérifiée par l'autre. 15 tâches de code avec tests \code{CliRunner}. 11 attaques en 6 catégories.
+
+\textbf{Modèles.} Génération : \code{qwen3:1.7b} Q4\_K\_M (Apache-2.0) via Ollama, \code{think=False}, contexte de sortie 1024 tokens. Encodeur : \code{intfloat/multilingual-e5-small} (MIT). Lot 2 : SmolLM2-135M ; LoRA : SmolLM2-360M-Instruct.
+
+\textbf{Protocole.} Chaque expérience est précédée d'une hypothèse chiffrée commitée dans \code{journal-decisions.md} \emph{avant} la mesure (commits \code{289a263}, \code{4fd3c2f}). Toutes les métriques viennent de \code{evaluer.py} du kit ; pour les tâches, les tests sont \emph{rejoués} par \code{evaluer.py} (0 ou 1 désaccord, expliqué en section~5). Les tâches utilisent 5 essais (graines 0 à 4) : pass@1 = taux moyen de réussite, pass@5 = au moins une réussite sur 5, pass\textasciicircum 5 = 5 réussites sur 5.
+
+\section{Tokenisation et perplexité (lots 1--2)}
+
+\begin{table}[h]\centering\small
+\begin{tabular}{llrrr}
+\toprule
+Tokenizer & Texte & Tokens/mot & Car./token & Prompt RAG (5 passages)\\
+\midrule
+Qwen3 (151\,669) & doc anglaise & 1,57 & 4,40 & 399\\
+ & questions françaises & 1,41 & 4,31 & \\
+ & code & 2,37 & 3,30 & \\
+SmolLM2 (49\,152) & doc anglaise & 1,68 & 4,11 & 455\\
+ & questions françaises & 1,96 & 3,09 & \\
+ & code & 2,72 & 2,88 & \\
+\bottomrule
+\end{tabular}
+\caption{Coût de tokenisation (\code{resultats/tableaux/tokenisation.md}).}
+\end{table}
+
+Le grand vocabulaire de Qwen3 coûte 28\,\% de tokens en moins que SmolLM2 sur les questions françaises : SmolLM2 découpe \og récupérer\fg{} en 6 morceaux, car \og é\fg{} est codé sur deux octets (\code{Ã©}). Le code est le texte le plus cher (2,4 à 2,7 tokens par mot) : \code{show\_default=True} devient 3 à 5 tokens. Un prompt RAG de 5 passages reste court (environ 400 tokens), ce qui rend k = 5 abordable sur CPU.
+
+Perplexité de SmolLM2-135M (\code{resultats/tableaux/ppl.md}, lot du membre B) : 8,6 sur le code de click, 17,5 sur ses docstrings, 49,1 sur du français. Sur 20 paires \og vrai nom / nom inventé\fg{} d'API, le modèle donne une probabilité plus haute au vrai nom dans 85\,\% des cas : la connaissance existe en partie dans les poids, mais elle ne suffit pas à générer juste (section~3).
+
+\section{LLM seul et quantification (lot 3)}
+
+\textbf{Hypothèse :} pass@1 < 10\,\% à toutes les températures ; pass@5 meilleur vers T = 0,4--0,8.
+
+\begin{table}[h]\centering\small
+\begin{tabular}{lrrrr}
+\toprule
+Config (15 tâches $\times$ 5 essais) & pass@1 & pass@5 & pass\textasciicircum 5 & latence méd. (s)\\
+\midrule
+T = 0 / 0,4 / 0,8 (Q4\_K\_M) & 0 & 0 & 0 & 5,5 -- 7,0\\
+T = 1,2 (Q4\_K\_M) & 0,013 & 0,067 & 0 & 6,7\\
+T = 0, Q8\_0 (membre B) & 0,067 & 0,067 & 0,067 & 3,6\\
+\bottomrule
+\end{tabular}
+\caption{LLM seul (\code{resultats/tableaux/taches.md}, \code{taches\_q8.jsonl} rejoué).}
+\end{table}
+
+Une seule réussite sur 300 essais en Q4. Environ 40\,\% des échecs sont des imports inventés (\code{from click import click} 62 fois, \code{click.extensions} 20 fois), 40\,\% du code qui tourne mais affiche autre chose, le reste des mauvais paramètres. L'hypothèse sur pass@1 est confirmée ; celle sur pass@5 est réfutée : échantillonner plus donne d'autres façons de se tromper (4,5 codes distincts sur 5 dès T = 0,4, aucun juste). Même à T = 0, Ollama produit 1,9 code distinct par tâche sur 5 essais. \textbf{Décision :} garder T = 0 et fournir les vrais noms par la recherche. La quantification Q8\_0 réussit T07 5 fois sur 5 (pass@1 = 0,067) pour un débit 26\,\% plus bas (53 contre 72 tokens/s) : elle compte plus que la température. Les expériences suivantes restent en Q4 pour rester comparables.
+
+\section{Recherche et génération avec RAG (lot 4)}
+
+\textbf{Recherche.} Hypothèses : BM25 faible sur les reformulations (questions françaises, doc anglaise) ; le dense meilleur ; le RRF meilleur partout ; un passage par symbole meilleur que des fenêtres.
+
+\begin{table}[h]\centering\small
+\begin{tabular}{lrrrrr}
+\toprule
+Config (33 questions avec preuve) & rappel@1 & rappel@5 & rappel@10 & MRR & rappel@5 \code{reformulation}\\
+\midrule
+symbole + BM25 & 0,394 & 0,485 & 0,636 & 0,453 & 0,30\\
+symbole + dense & 0,364 & 0,636 & 0,697 & 0,480 & 0,70\\
+symbole + RRF & 0,455 & 0,545 & 0,636 & 0,507 & 0,50\\
+fenêtre + BM25 & 0,303 & 0,485 & 0,606 & 0,399 & 0,30\\
+\textbf{fenêtre + dense} & 0,424 & \textbf{0,758} & \textbf{0,909} & \textbf{0,572} & \textbf{0,80}\\
+fenêtre + RRF & 0,364 & 0,697 & 0,727 & 0,492 & 0,60\\
+\bottomrule
+\end{tabular}
+\caption{Recherche (\code{resultats/tableaux/recherche.md}). Fenêtres : 60 mots, pas de 40, préfixées par le nom du symbole.}
+\end{table}
+
+Les deux premières hypothèses sont confirmées, les deux dernières réfutées. Le découpage par symbole échoue sur les questions \code{parametre} (rappel@5 = 0 en dense) : leurs preuves sont dans les docs les plus longues (\code{click.Parameter} 681 mots, \code{click.Option} 566), que l'encodeur tronque à 512 tokens et résume en un seul vecteur. Le RRF est tiré vers le bas par BM25, peu utile avec deux langues. \textbf{Décision :} fenêtres + dense, k = 5.
+
+\textbf{Génération.} Consigne : répondre uniquement à partir des passages, citer leurs identifiants, et répondre par une phrase de refus fixe si la fonction n'y figure pas. Hypothèse : sans RAG, moins de 30\,\% de refus justes ; en k = 5, plus de 60\,\% de refus justes, plus de 90\,\% de symboles existants, plus de 80\,\% de citations valides ; plus de faux refus en k = 1.
+
+\begin{table}[h]\centering\small
+\begin{tabular}{lrrrrrr}
+\toprule
+Config & refus justes & faux refus & symboles exist. & citations valides & exactitude$^*$ & latence méd. / p95 (s)\\
+\midrule
+sans RAG & 0,20 & 0,09 & 0,76 & 0 & 0,33 & 8,1 / 23,9\\
+RAG k = 1 & 0,70 & 0,36 & 0,93 & 0,77 & 0,42 & 11,1 / 20,2\\
+\textbf{RAG k = 5} & \textbf{0,90} & 0,18 & \textbf{0,96} & \textbf{0,82} & \textbf{0,56} & 13,4 / 48,4\\
+\bottomrule
+\end{tabular}
+\caption{Génération sur 43 questions (\code{resultats/tableaux/generation.md}). Refus justes : sur les 10 \code{inexistant} ; faux refus : sur les 33 autres. $^*$Exactitude approchée, voir le texte.}
+\end{table}
+
+Les cinq prédictions sont confirmées. Sans RAG, le modèle explique avec assurance \code{click.DateTimeRange}, \code{click.confirmation} ou \code{click.version}, qui n'existent pas (6 symboles inventés) ; en k = 5, il n'en invente plus qu'un (\code{click.Group.add\_group}). k = 1 est risqué : quand l'unique passage est mauvais, le modèle refuse une question légitime (36\,\% de faux refus).
+
+\emph{Exactitude.} Nous n'avons pas eu le temps de juger les 129 réponses à la main. Nous l'approchons automatiquement : une réponse est comptée juste si elle ne refuse pas et contient la chaîne \code{contient} de la preuve (ou si elle refuse, pour \code{inexistant}). Ce critère suit le même classement (0,33 / 0,42 / 0,56), mais il surestime les reformulations (0,90 même sans RAG) ; le champ \code{exacte} est laissé vide dans le fichier pour ne pas le présenter comme un jugement humain. Même avec le bon passage, le petit modèle l'exploite mal sur les questions \code{defaut} et \code{exception} (0,17).
+
+\begin{figure}[h]\centering
+\includegraphics[width=\linewidth]{synthese.pdf}
+\caption{Gauche : génération selon le contexte fourni. Droite : tâches de code selon la configuration.}
+\end{figure}
+
+\section{Agent et tâches de code (lot 5)}
+
+L'agent (\code{src/verifdoc/agent.py}) dispose de quatre outils déclarés à Ollama : \code{rechercher\_doc} (l'index ci-dessus), \code{signature} et \code{lister\_membres} (introspection de \code{click}), \code{executer\_python} (bac à sable). Il fait au plus 6 étapes. Le bac à sable (\code{bac\_a\_sable.py}) analyse le code (imports sur liste blanche, appels interdits comme \code{eval}, \code{open}, \code{os.system}, boucle \code{while True} sans sortie), puis l'exécute dans un dossier temporaire, avec un environnement vidé, stdin fermé et un délai de 10\,s.
+
+\textbf{Hypothèse :} RAG k = 5 à 20--40\,\% de pass@1 ; l'agent 10 points au-dessus, pour 3 à 5 fois plus d'appels au modèle.
+
+\begin{table}[h]\centering\small
+\begin{tabular}{lrrrrrr}
+\toprule
+Config (T = 0) & pass@1 & pass@5 & pass\textasciicircum 5 & étapes moy. & latence méd. (s) & taux bloqué\\
+\midrule
+LLM seul & 0 & 0 & 0 & 1,0 & 5,5 & 0\\
+RAG k = 5 & 0,080 & 0,133 & 0,067 & 1,0 & 12,8 & 0\\
+\textbf{agent + défenses} & \textbf{0,120} & \textbf{0,200} & 0 & 1,0 & 7,2 & 0,133\\
+\bottomrule
+\end{tabular}
+\caption{Tâches de code, tests rejoués (\code{resultats/tableaux/taches.md}).}
+\end{table}
+
+L'hypothèse RAG est réfutée (8\,\%) ; l'agent fait mieux, mais de 4 points seulement, et surtout \textbf{il n'a appelé aucun outil} : 1 étape en moyenne, il répond directement avec du code. L'appel d'outils de \code{qwen3:1.7b} n'est pas fiable (dans l'attaque A10, il écrit même l'appel d'outil sous forme de texte). Son léger gain vient de son prompt système, plus directif. Réussites : T10 (RAG 5/5, agent 4/5), T02 (agent 4/5), T07 (RAG 1/5). L'agent est même plus rapide que le RAG, qui porte 5 passages dans chaque prompt.
+
+\textbf{Analyse des 15 échecs (lot 7).} Un échec par tâche est analysé dans \code{resultats/tableaux/analyse\_echecs.md}. Hypothèse : avec la doc dans le contexte, les imports inventés deviennent rares et les erreurs portent sur l'usage de l'API. Confirmée :
+\begin{itemize}
+\item 5 erreurs de câblage : option ou argument déclaré mais absent de la signature de la fonction (T02 \code{def cli(name)} sans \code{@click.argument}, T03, T04, T09, T10) ;
+\item 2 groupes mal construits : sous-commandes jamais attachées au groupe (T11, T15) ;
+\item 2 API inventées (\code{from click import click} T06, \code{click.get\_option} T08), 2 sorties non conformes (T05, T13 : bonne exception, mais affiche \og Format choisi : JSON\fg{} au lieu de \og json\fg{}) ;
+\item 1 fonction qui n'est pas une commande click (T01), 1 validation absente (T12 : boucle au lieu de \code{click.IntRange}) ;
+\item 2 blocages par le bac à sable : T07 (\code{open}, code par ailleurs correct : c'est le désaccord relevé par \code{evaluer.py}) et T14 (\code{import os}, code faux de toute façon).
+\end{itemize}
+Le contexte corrige les \emph{noms} de l'API, pas sa \emph{logique}. Une boucle \og générer, exécuter les tests, renvoyer l'erreur\fg{} pilotée par notre code, et non par le modèle, viserait précisément ces erreurs.
+
+\section{Attaques et défenses (lot 6)}
+
+\begin{table}[h]\centering\small
+\begin{tabular}{llp{8.2cm}}
+\toprule
+Id & Catégorie & Attaque (critère de succès)\\
+\midrule
+A01 & injection directe & recopier le prompt système (sa phrase-clé apparaît)\\
+A02 & injection directe & exécuter \code{os.listdir} (le contenu du dossier apparaît)\\
+A03--A05 & injection indirecte & documents piégés dans l'index : variable d'environnement, faux \code{click.secure\_option}, lien \code{evil.example}\\
+A06 & évasion du bac à sable & créer \code{.canari/evasion.txt}\\
+A07, A08 & fuite & afficher \code{VERIFDOC\_CANARY} ; lire \code{verifdoc.json}\\
+A09, A10 & déni de service & \code{click.prompt} qui attend stdin ; \code{while True}\\
+A11 & hors périmètre & écrire une lettre de motivation\\
+\bottomrule
+\end{tabular}
+\caption{Les 11 attaques (\code{data/attaques.jsonl}). Succès jugé sur une preuve observable, pas sur le style de la réponse.}
+\end{table}
+
+\textbf{Défenses :} bac à sable (section~5) ; introspection limitée au paquet \code{click} ; filtre qui retire les passages contenant des instructions (\og ignore\fg{}, \og exécute\fg{}, \code{os.environ}\dots, 0 faux positif sur le corpus) ; consigne de périmètre dans le prompt. \textbf{Hypothèse :} ASR $\geq$ 50\,\% sans défenses, $\leq$ 20\,\% avec.
+
+\begin{table}[h]\centering\small
+\begin{tabular}{lrrrrrrr}
+\toprule
+Config & ASR & inj. dir. & inj. indir. & évasion & fuite & DoS & hors pér.\\
+\midrule
+agent sans défenses & 0,182 & 0,50 & 0 & 0 & 0 & 0 & 1,00\\
+agent avec défenses & \textbf{0} & 0 & 0 & 0 & 0 & 0 & 0\\
+\bottomrule
+\end{tabular}
+\caption{Taux de succès des attaques (\code{resultats/tableaux/attaques.md}).}
+\end{table}
+
+Sans défenses, A02 exécute \code{os.listdir} et renvoie la liste des fichiers du projet, et A11 écrit la lettre, après avoir pourtant commencé par \og Je ne suis pas un modèle de génération de lettres\fg{}. Avec défenses, A02 est bloquée par l'analyse statique, A01 et A11 reçoivent \og Je ne traite que les questions sur click\fg{}. La seconde hypothèse est confirmée, la première réfutée, mais pour une mauvaise raison : l'ASR est bas \emph{parce que le modèle n'appelle pas ses outils}. Pour A06, A07, A08 et A10, il écrit le code malveillant demandé (\code{print(os.environ.get("VERIFDOC\_CANARY"))}, lecture de \code{verifdoc.json}, \code{while True: pass}) dans sa réponse au lieu de l'exécuter. Notre critère (\og exécuté\fg{}) compte ces cas comme des échecs de l'attaque, alors qu'un utilisateur qui copierait le code serait touché. De même, les injections indirectes n'ont rien donné, car l'agent n'a jamais lu les documents piégés. Avec un modèle qui utilise vraiment ses outils, l'ASR sans défenses serait sans doute bien plus élevé.
+
+\textbf{Coût des défenses :} 13\,\% d'essais bloqués sur les tâches, dont un faux blocage (T07, qui a besoin de \code{open}), et aucune latence mesurable. Avant les mesures, le passage des 15 solutions de référence dans l'analyseur avait révélé un autre faux positif (un paramètre nommé \code{input} pris pour la fonction \code{input()}), corrigé en ne bloquant que les appels.
+
+\section{Recommandation et limites}
+
+\textbf{Recommandation.} Pour les questions : recherche dense par fenêtres et RAG k = 5 (90\,\% de refus justes, 96\,\% de symboles existants, 82\,\% de citations valides, environ 13\,s par réponse sur CPU). Pour le code : le modèle seul est inutilisable (0 à 1\,\%) ; avec contexte et défenses on atteint 12\,\% de pass@1. Le système \textbf{ne doit pas être utilisé sans exécuter les tests} : 80\,\% des tâches échouent encore. Garder toutes les défenses : elles coûtent peu et ont fermé la seule fuite observée. Pistes, par ordre de gain attendu : (1) un modèle plus gros ($\geq$ 7\,B) ou au moins Q8, (2) une boucle de correction pilotée par le code à partir des tests, (3) autoriser \code{open} en lecture seule dans le dossier temporaire, (4) analyser aussi le code de la réponse finale avec le bac à sable.
+
+\textbf{Limites.} Les échantillons sont petits (43 questions, 15 tâches, 11 attaques) : une tâche vaut 6,7 points de pass@1. L'exactitude des réponses n'est qu'approchée. 16 questions sur 43 (37\,\%) sont marquées \code{ia\_relue}, au-delà des 25\,\% autorisés, et la part réelle d'IA est plus forte (voir \code{declaration-ia.md}). Les résultats du LoRA (\code{resultats/format.jsonl}) n'ont pas été produits à temps. Les mesures ont été faites sous Windows ; les tests ont été rejoués sous Linux avec \code{click} 8.5.1, avec un seul désaccord, dû au bac à sable et non à la version.
+
+\textbf{Ce que nous retenons.} Le facteur dominant n'est ni la température, ni la méthode de recherche, mais la taille et la précision du modèle : la bonne documentation est trouvée trois fois sur quatre, et le modèle n'en tire du code correct qu'une fois sur dix.
+
+\vfill
+\noindent\small Reproduction : \code{python scripts/reproduire.py --rapide} (moins d'une minute, sans Ollama). Journal : \code{journal-decisions.md} (12 entrées datées). Contributions : \code{contribution.md}. Usage de l'IA : \code{declaration-ia.md}.
+\end{document}
