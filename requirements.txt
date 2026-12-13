@@ -2,3 +2,5 @@ torch==2.15.0
 transformers==5.27.0
 peft==0.22.0
 matplotlib==3.11.2
+click==8.5.1
+numpy==2.4.1
