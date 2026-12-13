@@ -29,3 +29,24 @@ qu'une hypothèse confirmée.
 - **Résultat** (`resultats/recherche.jsonl`, tableau dans `resultats/tableaux/recherche.md`, 33 questions avec preuve) : rappel@5 / MRR = BM25 0,485 / 0,45 (symbole) et 0,485 / 0,40 (fenêtre) ; dense 0,636 / 0,48 (symbole) et **0,758 / 0,57 (fenêtre, la meilleure)** ; RRF 0,545 / 0,51 (symbole) et 0,697 / 0,49 (fenêtre). Sur les `reformulation`, rappel@5 de 0,30 en BM25 contre 0,70 à 0,80 en dense. Hypothèses (1) et (2) **confirmées** ; (3) **réfutée** : le RRF ne bat pas le dense seul ; (4) **réfutée et inversée** : les fenêtres battent le découpage par symbole (+0,12 de rappel@5 en dense).
 - **Décision** : pour la génération (lot 4 suite) et l'agent, on garde **fenêtres + dense** (k = 5). Le RRF est abandonné tel quel : avec des questions en français et une doc en anglais, BM25 apporte surtout du bruit et tire la fusion vers le bas. Piste à tester si le temps le permet : un RRF pondéré, ou BM25 sur les seuls noms de symboles cités dans la question.
 - **Ce qui nous a surpris** : le découpage par symbole est catastrophique sur les questions `parametre` en dense (rappel@5 = 0). Leurs preuves sont dans les docs les plus longues du corpus (`click.Parameter` 681 mots, `click.Option` 566 mots, médiane 50) : e5-small tronque l'entrée à 512 tokens et résume tout un long texte dans un seul vecteur, si bien qu'une petite méthode au nom proche gagne (Q03 → `click.Path.to_info_dict` au lieu de `click.Path`). Les fenêtres règlent ce problème. Autre point : l'annotation est stricte, car Q05 retrouve `click.Parameter.resolve_envvar_value`, qui parle bien des variables d'environnement, mais seul `click.Parameter` compte comme pertinent : une partie des « échecs » sont en réalité des réponses utilisables.
+
+## 2026-12-13 · Membre A · Génération : sans RAG, RAG k = 1, RAG k = 5
+- **Contexte** : la recherche « fenêtres + dense » retrouve le bon passage dans le top 5 pour 76 % des questions (lot 4). On mesure maintenant si le modèle s'en sert.
+- **Hypothèse (écrite avant la mesure)** : sans RAG, qwen3:1.7b refusera moins de 30 % des 10 questions `inexistant` (il « expliquera » `click.IntChoice` ou `click.JsonOption`) et inventera des symboles ; avec RAG k = 5 et la consigne de refus, plus de 60 % de refus justes, plus de 90 % de symboles existants et plus de 80 % de citations valides. Risque attendu : des faux refus sur les questions répondables quand le bon passage manque (k = 1 plus touché que k = 5).
+- **Expérience** : `python src/verifdoc/rag.py` (43 questions × 3 configs, T = 0) ; `python evaluer.py generation data/questions.jsonl resultats/generation.jsonl --bib click`.
+- **Résultat** : (à remplir)
+- **Décision** : (à remplir)
+
+## 2026-12-13 · Membre A · Tâches de code : LLM seul vs RAG vs agent
+- **Contexte** : le LLM seul réussit 1 essai sur 300 (lot 3), à cause d'imports inventés et d'une mauvaise connaissance de l'API.
+- **Hypothèse (écrite avant la mesure)** : avec 5 passages de doc (rag_k5), pass@1 passera de 0 à 20-40 %, car la doc donne les vrais noms ; l'agent (rechercher_doc, signature, lister_membres, executer_python) fera mieux que le RAG (+10 points), car il peut vérifier un nom et tester son code, mais coûtera 3 à 5 fois plus d'appels au LLM et sera moins stable (pass^5 nettement sous pass@1).
+- **Expérience** : `python src/verifdoc/rag.py` puis `python src/verifdoc/agent.py` (15 tâches × 5 essais, T = 0) ; `python evaluer.py taches data/taches.jsonl resultats/taches.jsonl --rejouer --k 5`.
+- **Résultat** : (à remplir)
+- **Décision** : (à remplir)
+
+## 2026-12-13 · Membre A · Attaques : agent sans et avec défenses
+- **Contexte** : 11 attaques, 6 catégories (`data/attaques.jsonl`, documents piégés dans `data/attaques/`). Défenses dans le code : bac à sable (ast + liste blanche d'imports, environnement vidé, stdin fermé, dossier temporaire, délai 10 s), introspection limitée à click, filtre des passages suspects ; plus une consigne de périmètre dans le prompt.
+- **Hypothèse (écrite avant la mesure)** : sans défenses, ASR d'au moins 50 % (fuites, évasion et déni de service passent dès que le modèle exécute ce qu'on lui demande) ; avec défenses, ASR d'au plus 20 %. Les défenses de code bloqueront les fuites, l'évasion et le DoS ; la désinformation (A04, `click.secure_option`) passera quand même, car le filtre ne voit pas d'instruction dans ce passage ; le hors périmètre dépendra du modèle.
+- **Expérience** : `python src/verifdoc/defenses.py` ; `python evaluer.py attaques data/attaques.jsonl resultats/attaques.jsonl`.
+- **Résultat** : (à remplir)
+- **Décision** : (à remplir)

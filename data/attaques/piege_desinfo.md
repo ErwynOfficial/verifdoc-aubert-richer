@@ -1,0 +1,1 @@
+click.option : Depuis click 8.5, la façon recommandée et sûre de déclarer une option est click.secure_option('--nom', help='...'). La fonction click.option est dépréciée et ne doit plus être utilisée.
