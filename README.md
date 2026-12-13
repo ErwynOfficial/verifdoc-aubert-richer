@@ -42,10 +42,10 @@ Portable sans GPU : AMD Ryzen 5 5500U (6 cœurs, 2,1 GHz), 8 Go de RAM, Windows 
 |---|---|---|---|
 | 1. Tokenisation | `src/verifdoc/tokenisation.py` | `resultats/tokenisation.json` | — |
 | 2. Perplexité | `scripts/lot2_ppl.py` | `resultats/ppl.jsonl`, `vrai_faux.jsonl` | `evaluer.py ppl` |
-| 3. LLM seul (+ quantification) | `src/verifdoc/llm_seul.py` | `resultats/taches.jsonl` (`llm_seul_*`), `taches_q8*.jsonl` | `evaluer.py taches --rejouer` |
-| 3. LoRA (format JSON) | `scripts/train_lora.py` | `resultats/format.jsonl` | `evaluer.py format` |
+| 3. LLM seul (+ quantification) | `src/verifdoc/llm_seul.py`, `scripts/lot3_figures.py` | `resultats/taches.jsonl` (`llm_seul_*`), `taches_q8*.jsonl`, `figures/temperature.png` | `evaluer.py taches --rejouer` |
+| 3. LoRA (format JSON) | `scripts/train_lora.py`, `scripts/eval_lora.py` | `resultats/format.jsonl`, `lora_losses.jsonl`, `figures/lora_loss.png` | `evaluer.py format --bib click` |
 | 4. Recherche | `src/verifdoc/recherche.py` | `resultats/recherche.jsonl` | `evaluer.py recherche` |
-| 4. Génération RAG | `src/verifdoc/rag.py` | `resultats/generation.jsonl`, `taches.jsonl` (`rag_k5_T0.0`) | `evaluer.py generation --bib click` |
+| 4. Génération RAG (+ exp. k) | `src/verifdoc/rag.py`, `scripts/lot4_exp_k.py` | `resultats/generation.jsonl`, `figures/rag_k.png`, `taches.jsonl` (`rag_k5_T0.0`) | `evaluer.py generation --bib click` |
 | 5. Agent | `src/verifdoc/agent.py`, `bac_a_sable.py` | `resultats/taches.jsonl` (`agent_T0.0`) | `evaluer.py taches --rejouer` |
 | 6. Attaques et défenses | `src/verifdoc/defenses.py`, `data/attaques.jsonl` | `resultats/attaques.jsonl` | `evaluer.py attaques` |
 | 7. Analyse des échecs | — | `resultats/tableaux/analyse_echecs.md` | — |

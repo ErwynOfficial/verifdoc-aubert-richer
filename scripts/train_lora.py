@@ -1,8 +1,8 @@
 """Fine-tune SmolLM2-360M-Instruct with LoRA on the project's JSONL data."""
 
 import json
-import math
 import random
+import time
 from pathlib import Path
 
 import matplotlib
@@ -25,7 +25,8 @@ PARAMS_FILE = RESULTS_DIR / "lora_trainable_params.json"
 MAX_LENGTH = 512
 RANK = 8
 EPOCHS = 3
-LEARNING_RATE = 2e-4
+BATCH_SIZE = 4
+LEARNING_RATE = 5e-4
 SEED = 42
 TARGET_MODULES = ("q_proj", "v_proj")
 
@@ -87,20 +88,29 @@ def manual_lora_parameter_count(model):
     return count, matched
 
 
-def batch_tensors(example, device):
-    input_ids = torch.tensor([example["input_ids"]], dtype=torch.long, device=device)
-    labels = torch.tensor([example["labels"]], dtype=torch.long, device=device)
-    attention_mask = torch.ones_like(input_ids)
-    return input_ids, attention_mask, labels
+def collate_batch(examples, pad_id, device):
+    max_len = max(len(e["input_ids"]) for e in examples)
+    input_ids, attention_mask, labels = [], [], []
+    for e in examples:
+        pad = max_len - len(e["input_ids"])
+        input_ids.append(e["input_ids"] + [pad_id] * pad)
+        attention_mask.append([1] * len(e["input_ids"]) + [0] * pad)
+        labels.append(e["labels"] + [-100] * pad)
+    return (
+        torch.tensor(input_ids, dtype=torch.long, device=device),
+        torch.tensor(attention_mask, dtype=torch.long, device=device),
+        torch.tensor(labels, dtype=torch.long, device=device),
+    )
 
 
-def evaluate_loss(model, examples, device):
+def evaluate_loss(model, examples, pad_id, device):
     model.eval()
     weighted_loss = 0.0
     target_tokens = 0
     with torch.no_grad():
-        for example in examples:
-            input_ids, attention_mask, labels = batch_tensors(example, device)
+        for i in range(0, len(examples), BATCH_SIZE):
+            batch = examples[i : i + BATCH_SIZE]
+            input_ids, attention_mask, labels = collate_batch(batch, pad_id, device)
             count = int((labels != -100).sum().item())
             output = model(input_ids=input_ids, attention_mask=attention_mask, labels=labels)
             weighted_loss += float(output.loss.item()) * count
@@ -112,6 +122,7 @@ def evaluate_loss(model, examples, device):
 
 
 def write_jsonl(path, rows):
+    path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("w", encoding="utf-8") as file:
         for row in rows:
             file.write(json.dumps(row, ensure_ascii=False) + "\n")
@@ -121,11 +132,11 @@ def plot_losses(history):
     FIGURES_DIR.mkdir(parents=True, exist_ok=True)
     epochs = [row["epoch"] for row in history]
     plt.figure(figsize=(7, 4))
-    plt.plot(epochs, [row["train_loss"] for row in history], marker="o", label="Entraînement")
-    plt.plot(epochs, [row["validation_loss"] for row in history], marker="o", label="Validation")
+    plt.plot(epochs, [row["train_loss"] for row in history], marker="o", linewidth=2, label="Entraînement")
+    plt.plot(epochs, [row["validation_loss"] for row in history], marker="s", linewidth=2, label="Validation")
     plt.xlabel("Époque")
-    plt.ylabel("Perte (cross-entropy)")
-    plt.title("SmolLM2-360M-Instruct — adaptation LoRA")
+    plt.ylabel("Perte (entropie croisée, nats/token)")
+    plt.title("SmolLM2-360M-Instruct — adaptation LoRA (r = 8, q_proj / v_proj)")
     plt.xticks(epochs)
     plt.grid(True, alpha=0.3)
     plt.legend()
@@ -137,17 +148,21 @@ def plot_losses(history):
 def main():
     random.seed(SEED)
     torch.manual_seed(SEED)
-    torch.set_num_threads(min(4, torch.get_num_threads()))
+    torch.set_num_threads(min(6, torch.get_num_threads()))
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-    print(f"Appareil d'entraînement : {device}")
+    # float32 explicite sur CPU : transformers 5.x charge sinon en bfloat16 (émulé très lentement sur CPU)
+    dtype = torch.bfloat16 if device.type == "cuda" else torch.float32
+    print(f"Appareil d'entraînement : {device} ({dtype})", flush=True)
 
     rows = read_jsonl(TRAIN_FILE)
     if len(rows) < 2:
         raise RuntimeError("Il faut au moins deux exemples JSONL valides pour créer train et validation.")
 
-    print(f"Chargement de {MODEL_NAME} (le téléchargement initial peut prendre quelques minutes)…")
+    print(f"Chargement de {MODEL_NAME}…", flush=True)
     tokenizer = AutoTokenizer.from_pretrained(MODEL_NAME)
-    base_model = AutoModelForCausalLM.from_pretrained(MODEL_NAME)
+    if tokenizer.pad_token_id is None:
+        tokenizer.pad_token = tokenizer.eos_token
+    base_model = AutoModelForCausalLM.from_pretrained(MODEL_NAME, dtype=dtype)
     base_model.config.use_cache = False
 
     encoded = []
@@ -167,7 +182,8 @@ def main():
     training = encoded[validation_size:]
     print(
         f"Exemples : {len(training)} entraînement, {len(validation)} validation, "
-        f"{skipped} ignoré(s); le jeu test n'est pas utilisé."
+        f"{skipped} ignoré(s); le jeu test n'est pas utilisé.",
+        flush=True,
     )
 
     manual_count, matched_layers = manual_lora_parameter_count(base_model)
@@ -181,10 +197,10 @@ def main():
     )
     model = get_peft_model(base_model, lora_config).to(device)
     trainable_count = sum(parameter.numel() for parameter in model.parameters() if parameter.requires_grad)
-    print(f"Couches ciblées : {matched_layers}")
-    print(f"Paramètres LoRA calculés à la main : {manual_count:,}")
-    print(f"Paramètres entraînables comptés par PEFT : {trainable_count:,}")
-    model.print_trainable_parameters()
+    total_count = sum(parameter.numel() for parameter in model.parameters())
+    print(f"Couches ciblées : {matched_layers}", flush=True)
+    print(f"Paramètres LoRA calculés à la main : {manual_count:,}", flush=True)
+    print(f"Paramètres entraînables comptés par PEFT : {trainable_count:,} / {total_count:,} ({100*trainable_count/total_count:.3f}%)", flush=True)
     if manual_count != trainable_count:
         raise RuntimeError("Le compte manuel et le compte PEFT diffèrent; vérifier les couches ciblées.")
 
@@ -192,16 +208,34 @@ def main():
         (parameter for parameter in model.parameters() if parameter.requires_grad),
         lr=LEARNING_RATE,
     )
-    history = []
+
+    t_start = time.time()
+    init_train = evaluate_loss(model, training[:24], tokenizer.pad_token_id, device)
+    init_val = evaluate_loss(model, validation, tokenizer.pad_token_id, device)
+    history = [
+        {
+            "epoch": 0,
+            "train_loss": init_train,
+            "validation_loss": init_val,
+            "train_examples": len(training),
+            "validation_examples": len(validation),
+        }
+    ]
+    write_jsonl(HISTORY_FILE, history)
+    print(f"Époque 0/{EPOCHS} (avant) : train_loss={init_train:.4f}, validation_loss={init_val:.4f}", flush=True)
+
     model.train()
     for epoch in range(1, EPOCHS + 1):
+        t_ep = time.time()
         order = list(range(len(training)))
         random.Random(SEED + epoch).shuffle(order)
         weighted_loss = 0.0
         target_tokens = 0
+        nb_batches = (len(order) + BATCH_SIZE - 1) // BATCH_SIZE
 
-        for index in order:
-            input_ids, attention_mask, labels = batch_tensors(training[index], device)
+        for b_idx, start in enumerate(range(0, len(order), BATCH_SIZE), start=1):
+            batch = [training[i] for i in order[start : start + BATCH_SIZE]]
+            input_ids, attention_mask, labels = collate_batch(batch, tokenizer.pad_token_id, device)
             count = int((labels != -100).sum().item())
             optimizer.zero_grad(set_to_none=True)
             output = model(input_ids=input_ids, attention_mask=attention_mask, labels=labels)
@@ -214,9 +248,14 @@ def main():
             optimizer.step()
             weighted_loss += float(loss.detach().item()) * count
             target_tokens += count
+            if b_idx % 10 == 0 or b_idx == nb_batches:
+                print(
+                    f"  ép.{epoch} lot {b_idx}/{nb_batches} : loss={loss.item():.4f} ({time.time()-t_ep:.1f}s)",
+                    flush=True,
+                )
 
         train_loss = weighted_loss / target_tokens
-        validation_loss = evaluate_loss(model, validation, device)
+        validation_loss = evaluate_loss(model, validation, tokenizer.pad_token_id, device)
         row = {
             "epoch": epoch,
             "train_loss": train_loss,
@@ -228,7 +267,8 @@ def main():
         write_jsonl(HISTORY_FILE, history)
         print(
             f"Époque {epoch}/{EPOCHS} : train_loss={train_loss:.4f}, "
-            f"validation_loss={validation_loss:.4f}"
+            f"validation_loss={validation_loss:.4f} ({time.time()-t_ep:.1f}s)",
+            flush=True,
         )
 
     ADAPTER_DIR.mkdir(parents=True, exist_ok=True)
@@ -240,15 +280,20 @@ def main():
             {
                 "base_model": MODEL_NAME,
                 "rank": RANK,
+                "lora_alpha": 16,
                 "target_modules": list(TARGET_MODULES),
                 "matched_layers": matched_layers,
                 "manual_trainable_parameters": manual_count,
                 "peft_trainable_parameters": trainable_count,
+                "total_parameters": total_count,
                 "train_examples": len(training),
                 "validation_examples": len(validation),
                 "test_examples_used_for_training_or_validation": 0,
                 "max_length": MAX_LENGTH,
+                "batch_size": BATCH_SIZE,
+                "learning_rate": LEARNING_RATE,
                 "epochs": EPOCHS,
+                "duration_s": round(time.time() - t_start, 1),
             },
             ensure_ascii=False,
             indent=2,
@@ -256,9 +301,9 @@ def main():
         + "\n",
         encoding="utf-8",
     )
-    print(f"Adaptateur sauvegardé dans {ADAPTER_DIR}")
-    print(f"Courbe : {FIGURES_DIR / 'lora_loss.png'}")
-    print(f"Historique : {HISTORY_FILE}")
+    print(f"Adaptateur sauvegardé dans {ADAPTER_DIR} (durée totale : {time.time()-t_start:.1f}s)", flush=True)
+    print(f"Courbe : {FIGURES_DIR / 'lora_loss.png'}", flush=True)
+    print(f"Historique : {HISTORY_FILE}", flush=True)
 
 
 if __name__ == "__main__":

@@ -1,0 +1,21 @@
+{
+  "base_model": "HuggingFaceTB/SmolLM2-360M-Instruct",
+  "rank": 8,
+  "lora_alpha": 16,
+  "target_modules": [
+    "q_proj",
+    "v_proj"
+  ],
+  "matched_layers": 64,
+  "manual_trainable_parameters": 819200,
+  "peft_trainable_parameters": 819200,
+  "total_parameters": 362640320,
+  "train_examples": 136,
+  "validation_examples": 15,
+  "test_examples_used_for_training_or_validation": 0,
+  "max_length": 512,
+  "batch_size": 4,
+  "learning_rate": 0.0005,
+  "epochs": 3,
+  "duration_s": 1206.7
+}
