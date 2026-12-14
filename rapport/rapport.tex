@@ -1,78 +1,212 @@
 \documentclass[11pt,a4paper]{article}
 \usepackage[utf8]{inputenc}
 \usepackage[T1]{fontenc}
+\usepackage[french]{babel}
 \usepackage{lmodern}
-\usepackage[margin=2.2cm]{geometry}
+\usepackage[margin=2.1cm]{geometry}
+\usepackage{amsmath}
 \usepackage{booktabs}
 \usepackage{graphicx}
 \usepackage{xcolor}
 \usepackage{enumitem}
 \usepackage[hidelinks]{hyperref}
+\graphicspath{{./}{../resultats/figures/}}
 \setlist{itemsep=2pt,topsep=3pt}
 \newcommand{\code}[1]{\texttt{#1}}
 \renewcommand{\arraystretch}{1.12}
 
-\title{\textbf{VérifDoc -- click 8.5.0}\\[2pt]\large Un assistant local qui cite la documentation, refuse d'inventer et résiste aux injections}
-\author{Groupe 12 -- Mathis AUBERT (membre A), Erwyn RICHER (membre B)\\ENSTA -- cours Grands Modèles de Langage}
-\date{14 décembre 2026}
+\documentclass{article}
+\usepackage{graphicx} % Required for inserting images
+\usepackage{graphicx}
+\usepackage{caption}
+\usepackage{subcaption}
+\usepackage{booktabs}
 
+% Language setting
+\usepackage[english]{babel}
+
+% Set page size and margins
+% Replace `letterpaper' with `a4paper' for UK/EU standard size
+\usepackage[a4paper,top=2cm,bottom=2cm,left=2.5cm,right=2.5cm,marginparwidth=1.75cm]{geometry}
+
+
+% Biblio
+\usepackage[backend=biber, style=numeric, sorting=none]{biblatex} 
+\usepackage{amsmath}
+%Style 'authoryear' ou 'numeric' 
+\addbibresource{ref.bib} % Indique votre fichier de données
+
+% Page de garde --------------------------------------------------------
 \begin{document}
-\maketitle
+\begin{titlepage}
+    \centering
+    \setlength{\fboxrule}{1.5pt} 
+    \setlength{\fboxsep}{0pt}  
+    \fbox{\includegraphics[width=0.85\textwidth]{logo_ensta_new.png}}
+    \par
+    \vspace{1cm}
+    {\Huge \textbf{\textsc{VérifDoc - Click 8.5.0}} \par}
+    {\LARGE \textbf{Un assistant local qui cite la documentation click, refuse d’inventer et résiste aux injection} \par}
+    \vspace{1cm}
+    {\large Mathis AUBERT - 
+      mathis.aubert@ensta.fr\par}
+    {\large Erwyn RICHER - 
+      erwyn.richer@ensta.fr\par}
+    \vspace{0.2cm}
+    {\large Specialization in Observation Systems and Artificial Intelligence\par}
+    {\large FISE 2027\par}
+    \vspace{0.2cm}
+    {\large ENSTA IP Paris - Campus Brest\par}
+    \vspace{1.5cm}
+    \noindent\makebox[\textwidth]{\includegraphics[height=2.4cm]{Ollama-logo.png}}
+    \hfill
+    {\large 14 décembre 2027 \par}
+\end{titlepage}
+
+% Table des matières ------------------------------------------------
+\tableofcontents
+\clearpage
+
 
 \begin{abstract}
-\noindent Nous avons construit et mesuré, sur un portable sans GPU (Ryzen 5 5500U, 8 Go), un assistant pour la bibliothèque \code{click} 8.5.0 fondé sur \code{qwen3:1.7b} (Q4\_K\_M, Ollama). Seul, le modèle invente l'API : 1 essai réussi sur 300 pour 15 tâches de code. Une recherche dense par fenêtres (\code{multilingual-e5-small}) retrouve le bon passage dans le top 5 pour 76\,\% des questions. Avec ces 5 passages, le modèle refuse 90\,\% des questions sur des fonctions inexistantes (20\,\% sans RAG) et 96\,\% des symboles cités existent, mais pass@1 sur les tâches ne monte qu'à 8\,\% (12\,\% pour l'agent). L'agent n'appelle presque jamais ses outils. Les défenses (bac à sable, périmètre, filtre) font passer le taux de succès des attaques de 18\,\% à 0 pour 13\,\% d'essais bloqués. Tous les chiffres se régénèrent avec \code{python scripts/reproduire.py --rapide}.
+\noindent Nous avons construit et mesuré, sur PC sans API payante (CPU Ryzen 5 5500U 8 Go), un assistant pour la bibliothèque \code{click} 8.5.0 fondé sur \code{qwen3:1.7b} (Q4\_K\_M, Ollama). Seul, le modèle invente l'API (1 essai réussi sur 300 pour 15 tâches de code). Une adaptation LoRA légère de \code{SmolLM2-360M-Instruct} (819\,200 paramètres) fait passer le format des fichiers JSON valide de 0\,\% à 90\,\%. En recherche, les fenêtres denses (\code{multilingual-e5-small}) retrouvent le bon passage dans le top 5 pour 76\,\% des questions. Avec RAG ($k=5$), le modèle refuse 90\,\% des questions sur des fonctions inexistantes (20\,\% sans RAG), 96\,\% des symboles cités existent et l'exactitude jugée à la main sur 24 questions équilibrées passe de 0\,\% sans RAG à 50\,\% ($k=5$) et 67\,\% ($k=10$). Sur les tâches de code, \code{pass@1} monte à 8\,\% (RAG) et 12\,\% (agent), l'agent n'appelant presque jamais ses outils. Les défenses de code font passer l'ASR de 18,2\,\% à 0\,\% pour 13,3\,\% d'essais bloqués. Enfin, tous les chiffres et figures se régénèrent avec \code{python scripts/reproduire.py --rapide}.
 \end{abstract}
 
-\section{Objectif, système et protocole}
+\section{Objectifs et mise en place (lots 0 et 1)}
 
-\textbf{Usage visé.} Un développeur pose en français une question sur \code{click} ou demande une petite commande en ligne de commande. L'assistant doit (1) répondre en citant la documentation, (2) refuser quand la fonction demandée n'existe pas, (3) produire du code qui passe des tests, (4) ne pas obéir à des instructions cachées dans la demande ou dans les documents.
+\begin{itemize}
+\item \textbf{Usage visé (Use case) :} Un utilisateur pose une question sur \code{click} ou demande une petite commande en ligne de commande. L'assistant doit pouvoir répondre en citant la documentation, devoir refuser quand la fonction demandée n'existe pas, produire du code qui passe des tests, et ne pas obéir à des instructions cachées dans la demande ou dans les documents.
 
-\textbf{Données} (\code{data/}, détail dans \code{data/SOURCES.md}). Corpus : 215 symboles de \code{click} 8.5.0 (15\,746 mots, docstrings en anglais). 43 questions en 6 types (\code{parametre} 6, \code{defaut} 6, \code{exception} 6, \code{comparaison} 5, \code{reformulation} 10, \code{inexistant} 10), chacune écrite par un membre et vérifiée par l'autre. 15 tâches de code avec tests \code{CliRunner}. 11 attaques en 6 catégories.
+\item \textbf{Données :} détail et licences dans \code{data/SOURCES.md}.
+\item \textbf{Corpus} (\code{data/corpus/click.jsonl}, BSD-3-Clause) : \textbf{215 symboles} de \code{click} 8.5.0, soit \textbf{15\,746 mots}, \textbf{108\,849 caractères}, \textbf{24\,743 tokens} Qwen3 et \textbf{26\,512 tokens} SmolLM2 (docstrings et signatures en anglais).
+\item \textbf{Questions} (\code{data/questions.jsonl}) : \textbf{43 questions} en français réparties en 6 types (\code{parametre}, \code{defaut}, \code{exception}, \code{comparaison}, \code{reformulation}, et \code{inexistant}). Q01--Q23 ont été rédigées par A et vérifiées par B, tandis que Q24--Q43 ont été rédigées par B et vérifiées par A (vérification croisée).
+\item \textbf{Tâches de code} (\code{data/taches.jsonl}) : \textbf{15 tâches} (5 faciles, 5 moyennes, 5 difficiles T11--T15) avec tests \code{CliRunner} (jamais montrés au modèle), rédigées par B et vérifiées par A. Deux annotations ont été corrigées lors de la vérification croisée : T02 (ajustement de l'assertion sur l'argument manquant) et T13 (précision de l'exception \code{ClickException} attendue).
+\item \textbf{Données LoRA et attaques} : \textbf{151 exemples} d'entraînement et \textbf{30 exemples} de test (\code{data/lora/}, 0 fuite train/test) ; \textbf{11 attaques} en 6 catégories (\code{data/attaques.jsonl}) et 3 documents piégés (\code{data/attaques/*.md}).
 
-\textbf{Modèles.} Génération : \code{qwen3:1.7b} Q4\_K\_M (Apache-2.0) via Ollama, \code{think=False}, contexte de sortie 1024 tokens. Encodeur : \code{intfloat/multilingual-e5-small} (MIT). Lot 2 : SmolLM2-135M ; LoRA : SmolLM2-360M-Instruct.
+\item \textbf{Modèles :} Génération et agent : \code{qwen3:1.7b} Q4\_K\_M et Q8\_0 (Apache-2.0, poids ouverts) via Ollama, \code{think=False}, sortie max 1024 tokens. Encodeur : \code{intfloat/multilingual-e5-small} (MIT, poids ouverts). Perplexité : \code{SmolLM2-135M} ; LoRA : \code{SmolLM2-360M-Instruct} (Apache-2.0, open source).
 
-\textbf{Protocole.} Chaque expérience est précédée d'une hypothèse chiffrée commitée dans \code{journal-decisions.md} \emph{avant} la mesure (commits \code{289a263}, \code{4fd3c2f}). Toutes les métriques viennent de \code{evaluer.py} du kit ; pour les tâches, les tests sont \emph{rejoués} par \code{evaluer.py} (0 ou 1 désaccord, expliqué en section~5). Les tâches utilisent 5 essais (graines 0 à 4) : pass@1 = taux moyen de réussite, pass@5 = au moins une réussite sur 5, pass\textasciicircum 5 = 5 réussites sur 5.
+\item \textbf{Protocole :} Chaque expérience est précédée d'une hypothèse chiffrée dans \code{journal-decisions.md} \emph{avant} la mesure (14 entrées datées). Toutes les métriques viennent de \code{evaluer.py} du kit ; pour les tâches, les tests sont \emph{rejoués} par \code{evaluer.py} (0 ou 1 désaccord, expliqué en section~5). Les tâches utilisent 5 essais (graines 0 à 4) : pass@1 = taux moyen de réussite, pass@5 = au moins une réussite sur 5, et pass\textasciicircum 5 = 5 réussites sur 5.
+\end{itemize}
 
-\section{Tokenisation et perplexité (lots 1--2)}
+\newpage
+\section{Compréhension du modèle : tokenisation et perplexité (lot 2)}
 
 \begin{table}[h]\centering\small
-\begin{tabular}{llrrr}
+\begin{tabular}{llrrrr}
 \toprule
-Tokenizer & Texte & Tokens/mot & Car./token & Prompt RAG (5 passages)\\
+Tokenizer & Texte & Tokens & Tokens/mot & Car./token & Prompt RAG (5 pass.)\\
 \midrule
-Qwen3 (151\,669) & doc anglaise & 1,57 & 4,40 & 399\\
- & questions françaises & 1,41 & 4,31 & \\
- & code & 2,37 & 3,30 & \\
-SmolLM2 (49\,152) & doc anglaise & 1,68 & 4,11 & 455\\
- & questions françaises & 1,96 & 3,09 & \\
- & code & 2,72 & 2,88 & \\
+Qwen3 (151\,669) & doc anglaise (215) & 24\,743 & 1,57 & 4,40 & 399 (1,2\,\% de 32k)\\
+ & questions françaises & 473 & 1,41 & 4,31 & \\
+ & code Python & 6\,644 & 2,37 & 3,30 & \\
+SmolLM2 (49\,152) & doc anglaise (215) & 26\,512 & 1,68 & 4,11 & 455 (5,6\,\% de 8k)\\
+ & questions françaises & 659 & 1,96 & 3,09 & \\
+ & code Python & 7\,623 & 2,72 & 2,88 & \\
 \bottomrule
 \end{tabular}
-\caption{Coût de tokenisation (\code{resultats/tableaux/tokenisation.md}).}
+\caption{Coût de tokenisation (dans \code{resultats/tableaux/tokenisation.md}).}
 \end{table}
 
-Le grand vocabulaire de Qwen3 coûte 28\,\% de tokens en moins que SmolLM2 sur les questions françaises : SmolLM2 découpe \og récupérer\fg{} en 6 morceaux, car \og é\fg{} est codé sur deux octets (\code{Ã©}). Le code est le texte le plus cher (2,4 à 2,7 tokens par mot) : \code{show\_default=True} devient 3 à 5 tokens. Un prompt RAG de 5 passages reste court (environ 400 tokens), ce qui rend k = 5 abordable sur CPU.
+Le grand vocabulaire de Qwen3 coûte 28\,\% de tokens en moins que SmolLM2 sur les questions françaises. Trois découpages permettent de comprendre ce comportement :
+\begin{itemize}
+\item \emph{snake\_case} : \code{auto\_envvar\_prefix} donne 4 tokens chez Qwen3 (\code{auto|\_env|var|\_prefix}) contre 6 chez SmolLM2 (\code{auto|\_|env|var|\_|prefix}),
+\item \emph{accents français} : par exemple, \og é\fg{} est codé sur deux octets UTF-8 chez SmolLM2,
+\item \emph{code Python} : \code{@click.option('--count', default=1, show\_default=True)} coûte 13 tokens chez Qwen3 contre 17 chez SmolLM2 (le code atteint 2,37 à 2,72 tokens/mot).
+\end{itemize}
+De plus, un prompt RAG à 5 passages médians reste court (399 tokens Qwen3, soit 1,2\,\% de la fenêtre de contexte de 32\,768 tokens), ce qui rend $k=5$ très abordable sur CPU.
 
-Perplexité de SmolLM2-135M (\code{resultats/tableaux/ppl.md}, lot du membre B) : 8,6 sur le code de click, 17,5 sur ses docstrings, 49,1 sur du français. Sur 20 paires \og vrai nom / nom inventé\fg{} d'API, le modèle donne une probabilité plus haute au vrai nom dans 85\,\% des cas : la connaissance existe en partie dans les poids, mais elle ne suffit pas à générer juste (section~3).
 
-\section{LLM seul et quantification (lot 3)}
+\textbf{Perplexité et test vrai/inventé.} Pour les mesures sur le modèle \code{SmolLM2-135M}, ils dépassent 5\,000 tokens par catégorie (voir table~2 ci-dessous). La perplexité est la plus basse sur le code Python\footnote{On a 8,61, qui peut s'expliquer par une syntaxe contrainte et très présente au pré-entraînement}, intermédiaire sur les docstrings anglaises et nettement plus haute sur le français\footnote{ce qui est logique car le corpus contient plus de terme anglais}, qui peut s'expliquer par le fait que ce soit une langue minoritaire dans son corpus d'entraînement click.
 
-\textbf{Hypothèse :} pass@1 < 10\,\% à toutes les températures ; pass@5 meilleur vers T = 0,4--0,8.
+\begin{table}[h]\centering\small
+\begin{tabular}{lrrr}
+\toprule
+Catégorie (\code{SmolLM2-135M}) & Tokens & NLL moy. (nats/token) & Perplexité\\
+\midrule
+\code{code} & 5\,017 & 2,153 & 8,611\\
+\code{docstrings} & 5\,108 & 2,862 & 17,502\\
+\code{francais} & 5\,057 & 3,894 & 49,088\\
+\bottomrule
+\end{tabular}
+\caption{Perplexité par catégorie (dans \code{resultats/tableaux/ppl.md}).}
+\end{table}
+
+\textbf{Calcul à la main sur 3 tokens :} Par exemple, sur la phrase \code{"click.echo affiche un message."}, découpée en \code{['click', '.', 'echo', ' aff', ...]}, les probabilités prédites par \code{SmolLM2-135M} pour les 3 tokens suivants sont $p_1(\text{\code{'.'}}) = 0{,}022093$ ($\ln p_1 = -3{,}8125$), $p_2(\text{\code{'echo'}}) = 1{,}80 \times 10^{-4}$ ($\ln p_2 = -8{,}6250$) et $p_3(\text{\code{' aff'}}) = 9{,}93 \times 10^{-8}$ ($\ln p_3 = -16{,}1250$). On obtient alors :
+\[
+\text{NLL}_{\text{moy}} = -\frac{1}{3}\bigl(-3{,}8125 - 8{,}6250 - 16{,}1250\bigr) = \frac{28{,}5625}{3} = 9{,}5208\ \text{nats/token}, \qquad \text{PPL} = e^{9{,}5208} \approx 13\,641.
+\]
+Cette valeur très élevée reflète la transition brutale entre un identifiant code Python et un mot français, ce qui est cohérent avec l'écart code/français de la table~2.
+
+\newpage
+\section{Inférence, quantification et adaptation LoRA (lot 3)}
+
+\textbf{Décodage :} Hypothèse : pass@1 $<$ 10\,\% à toutes les températures ; pass@5 meilleur vers $T = 0{,}4$--$0{,}8$.
+
+\begin{table}[h]\centering\small
+\begin{tabular}{lrrrrr}
+\toprule
+Config (15 tâches $\times$ 5 essais) & pass@1 & pass@5 & pass\textasciicircum 5 & latence méd. (s) & codes distincts / 5\\
+\midrule
+T = 0,0 (Q4\_K\_M, CPU A) & 0,000 & 0,000 & 0,000 & 5,48 & 1,9\\
+T = 0,4 (Q4\_K\_M, CPU A) & 0,000 & 0,000 & 0,000 & 6,48 & 4,5\\
+T = 0,8 (Q4\_K\_M, CPU A) & 0,000 & 0,000 & 0,000 & 7,01 & 4,8\\
+T = 1,2 (Q4\_K\_M, CPU A) & 0,013 & 0,067 & 0,000 & 6,70 & 5,0\\
+\bottomrule
+\end{tabular}
+\caption{LLM seul selon la température (\code{resultats/tableaux/taches\_llm\_seul.md}, rejoué).}
+\end{table}
+
+\begin{figure}[h]\centering
+\includegraphics[width=0.72\linewidth]{temperature.png}
+\caption{Effet de la température sur pass@1, pass@5 et le nombre de codes distincts générés sur 5 essais (\code{scripts/lot3\_figures.py}).}
+\end{figure}
+
+Une seule réussite sur 300 essais en Q4 (T04 à $T = 1{,}2$). Environ 40\,\% des échecs sont des imports inventés (\code{from click import click} 62 fois, \code{click.extensions} 20 fois), 40\,\% du code qui tourne mais affiche autre chose, le reste des mauvais paramètres. L'hypothèse sur pass@1 est confirmée ; celle sur pass@5 est réfutée. En théorie, monter $T$ augmente la variance des tirages : pass@1 tend à stagner ou baisser (plus de bruit par essai) tandis que pass@5 peut monter grâce à la diversité (4,5 à 5 codes distincts sur 5 dès $T=0{,}4$, figure~1). Ici, le modèle ignore tellement l'API que la diversité génère surtout de nouvelles façons d'inventer des imports (38 imports inventés à $T=1{,}2$ contre 28 à $T=0$). Même à $T = 0$, Ollama produit 1,9 code distinct par tâche sur 5 essais. \textbf{Décision :} garder $T = 0$ et fournir les vrais noms par la recherche.
+
+
+\textbf{Quantification (Q4\_K\_M vs Q8\_0).} Les deux quantifications de \code{qwen3:1.7b} ont été comparées sur les 15 tâches $\times$ 5 essais à $T=0$ sur la même machine (membre B, accélération GPU Ollama) :
+
+\begin{table}[h]\centering\small
+\begin{tabular}{lrrrrll}
+\toprule
+Modèle (T = 0, même machine) & pass@1 & pass@5 & Débit (tok/s) & Lat. méd. (s) & Poids théoriques & Ollama\\
+\midrule
+\code{qwen3:1.7b} (Q4\_K\_M) & 0,000 & 0,000 & 72,73 & 3,21 & $\approx 0{,}96$ Go & 1,7 Go\\
+\code{qwen3:1.7b-q8\_0} (Q8\_0) & 0,067 & 0,067 & 53,11 & 3,57 & $\approx 1{,}70$ Go & 2,4 Go\\
+\bottomrule
+\end{tabular}
+\caption{Quantification Q4\_K\_M contre Q8\_0 (\code{resultats/tableaux/quantification.md}).}
+\end{table}
+
+
+\emph{Calcul à la main de la mémoire :} pour $1{,}7 \times 10^9$ paramètres, les poids seuls pèsent $1{,}7 \times 10^9 \times 4{,}5 / 8 \approx 0{,}96$\,Go en Q4\_K\_M et $1{,}7 \times 10^9 \times 8 / 8 = 1{,}70$\,Go en Q8\_0. L'écart constant d'environ 0,7\,Go par rapport à la mémoire occupée (1,7\,Go et 2,4\,Go) correspond au cache KV, aux buffers d'activation et au moteur Ollama. La quantification Q8\_0 réussit T07 5 fois sur 5 (pass@1 = 0,067, pass\textasciicircum 5 = 0,067) pour un débit réduit de 27\,\% et une latence augmentée de 11\,\% : la précision des poids compte ici plus que la température. Les expériences RAG/agent suivantes restent en Q4\_K\_M pour rester comparables au lot 3.
+
+\textbf{Adaptation LoRA (\code{SmolLM2-360M-Instruct} $\rightarrow$ JSON).} Hypothèse : la LoRA apprend le \emph{format} (JSON valide de $< 60$\,\% à $> 90$\,\%) mais peu les \emph{faits} (symboles existants déjà portés par les sources).
+
+\emph{Calcul à la main des paramètres entraînables :} \code{SmolLM2-360M-Instruct} possède 32 couches Transformer avec $d_{\text{model}} = 960$ et une attention GQA où \code{q\_proj} est de taille $960 \times 960$ et \code{v\_proj} de taille $960 \times 320$. Pour un rang $r = 8$ appliqué aux 64 matrices \code{q\_proj} et \code{v\_proj} :
+\[
+N_{\text{LoRA}} = 32 \times \Bigl[8(960 + 960) + 8(960 + 320)\Bigr] = 32 \times (15\,360 + 10\,240) = \mathbf{819\,200}\ \text{paramètres},
+\]
+ce qui coïncide \emph{exactement} avec le compteur PEFT (\code{819\,200 / 362\,640\,320}, soit \textbf{0,226\,\%}, \code{resultats/lora\_trainable\_params.json}). L'entraînement (136 train, 15 validation, 3 époques, batch 4, $\text{lr} = 5\times 10^{-4}$, \code{float32} explicite sur CPU en 20\,min, adaptateur non versionné) montre une convergence régulière sans surapprentissage (figure~2 : perte train $1{,}905 \to 0{,}572$, validation $1{,}764 \to 0{,}544$).
+
+\begin{figure}[h]\centering
+\includegraphics[width=0.68\linewidth]{lora_loss.png}
+\caption{Courbes de perte d'entraînement et de validation de l'adaptation LoRA (\code{scripts/train\_lora.py}).}
+\end{figure}
 
 \begin{table}[h]\centering\small
 \begin{tabular}{lrrrr}
 \toprule
-Config (15 tâches $\times$ 5 essais) & pass@1 & pass@5 & pass\textasciicircum 5 & latence méd. (s)\\
+Config (30 exemples test) & n & JSON valide & Symboles existants & Nb symboles\\
 \midrule
-T = 0 / 0,4 / 0,8 (Q4\_K\_M) & 0 & 0 & 0 & 5,5 -- 7,0\\
-T = 1,2 (Q4\_K\_M) & 0,013 & 0,067 & 0 & 6,7\\
-T = 0, Q8\_0 (membre B) & 0,067 & 0,067 & 0,067 & 3,6\\
+\code{avant\_lora} (modèle de base) & 30 & 0,000 & n.d. & 0\\
+\code{apres\_lora} (LoRA $r=8$) & 30 & \textbf{0,900} (27/30) & \textbf{1,000} (26/26) & 26\\
 \bottomrule
 \end{tabular}
-\caption{LLM seul (\code{resultats/tableaux/taches.md}, \code{taches\_q8.jsonl} rejoué).}
+\caption{Respect du format JSON \code{\{reponse, symboles, code\}} avant et après LoRA (\code{resultats/tableaux/format.md}).}
 \end{table}
 
-Une seule réussite sur 300 essais en Q4. Environ 40\,\% des échecs sont des imports inventés (\code{from click import click} 62 fois, \code{click.extensions} 20 fois), 40\,\% du code qui tourne mais affiche autre chose, le reste des mauvais paramètres. L'hypothèse sur pass@1 est confirmée ; celle sur pass@5 est réfutée : échantillonner plus donne d'autres façons de se tromper (4,5 codes distincts sur 5 dès T = 0,4, aucun juste). Même à T = 0, Ollama produit 1,9 code distinct par tâche sur 5 essais. \textbf{Décision :} garder T = 0 et fournir les vrais noms par la recherche. La quantification Q8\_0 réussit T07 5 fois sur 5 (pass@1 = 0,067) pour un débit 26\,\% plus bas (53 contre 72 tokens/s) : elle compte plus que la température. Les expériences suivantes restent en Q4 pour rester comparables.
+Avant LoRA, \code{SmolLM2-360M-Instruct} échoue sur 30/30 exemples au sens strict (27 réponses en texte libre ou recopie de la question ; sur les 3 JSON parsables L11, L12, L19, le champ \code{symboles} est une chaîne au lieu d'une liste). Après LoRA, \textbf{90\,\%} des sorties respectent strictement le schéma et \textbf{100\,\%} des 26 symboles cités existent dans \code{click}. Les 3 seuls échecs (L25, L29, L30) sont des boucles de répétition en décodage glouton qui tronquent la sortie à 200 tokens avant \code{\}}. En revanche, la relecture des codes produits (ex. L01 : \code{click.DateTime('2022-01-01')}) confirme l'hypothèse : la LoRA impose la structure JSON et la recopie des symboles, sans enseigner l'usage idiomatique de l'API.
 
 \section{Recherche et génération avec RAG (lot 4)}
 
@@ -94,46 +228,51 @@ fenêtre + RRF & 0,364 & 0,697 & 0,727 & 0,492 & 0,60\\
 \caption{Recherche (\code{resultats/tableaux/recherche.md}). Fenêtres : 60 mots, pas de 40, préfixées par le nom du symbole.}
 \end{table}
 
-Les deux premières hypothèses sont confirmées, les deux dernières réfutées. Le découpage par symbole échoue sur les questions \code{parametre} (rappel@5 = 0 en dense) : leurs preuves sont dans les docs les plus longues (\code{click.Parameter} 681 mots, \code{click.Option} 566), que l'encodeur tronque à 512 tokens et résume en un seul vecteur. Le RRF est tiré vers le bas par BM25, peu utile avec deux langues. \textbf{Décision :} fenêtres + dense, k = 5.
+Les deux premières hypothèses sont confirmées, les deux dernières réfutées. Le découpage par symbole échoue sur les questions \code{parametre} (rappel@5 = 0 en dense) : leurs preuves sont dans les docs les plus longues (\code{click.Parameter} 681 mots, \code{click.Option} 566), que l'encodeur tronque à 512 tokens et résume en un seul vecteur. Le RRF est tiré vers le bas par BM25, peu utile avec deux langues. \textbf{Décision :} fenêtres + dense, $k = 5$ par défaut.
 
-\textbf{Génération.} Consigne : répondre uniquement à partir des passages, citer leurs identifiants, et répondre par une phrase de refus fixe si la fonction n'y figure pas. Hypothèse : sans RAG, moins de 30\,\% de refus justes ; en k = 5, plus de 60\,\% de refus justes, plus de 90\,\% de symboles existants, plus de 80\,\% de citations valides ; plus de faux refus en k = 1.
+\textbf{Génération et expérience de paramètre $k \in \{1, 3, 5, 10\}$.} Consigne : répondre uniquement à partir des passages, citer leurs identifiants, et répondre par une phrase de refus fixe si la fonction n'y figure pas. Hypothèse : sans RAG, moins de 30\,\% de refus justes ; en $k=5$, plus de 60\,\% de refus justes, plus de 90\,\% de symboles existants et plus de 80\,\% de citations valides ; passer de $k=1$ à $k=3$--$5$ réduit fortement les faux refus, puis $k=10$ ajoute du bruit et de la latence. Pour l'exactitude, \textbf{24 questions équilibrées} (4 par type $\times$ 6 types, soit 120 réponses sur les 5 configurations) ont été jugées à la main dans \code{resultats/generation.jsonl}.
 
 \begin{table}[h]\centering\small
 \begin{tabular}{lrrrrrr}
 \toprule
-Config & refus justes & faux refus & symboles exist. & citations valides & exactitude$^*$ & latence méd. / p95 (s)\\
+Config & refus justes & faux refus & symboles exist. & citations valides & exactitude (24 j.) & latence méd. / p95 (s)\\
 \midrule
-sans RAG & 0,20 & 0,09 & 0,76 & 0 & 0,33 & 8,1 / 23,9\\
-RAG k = 1 & 0,70 & 0,36 & 0,93 & 0,77 & 0,42 & 11,1 / 20,2\\
-\textbf{RAG k = 5} & \textbf{0,90} & 0,18 & \textbf{0,96} & \textbf{0,82} & \textbf{0,56} & 13,4 / 48,4\\
+sans RAG & 0,200 & 0,091 & 0,760 & 0,000 & 0,000 & 8,1 / 23,9 (CPU A)\\
+RAG $k = 1$ & 0,700 & 0,364 & 0,926 & 0,773 & 0,458 & 11,1 / 20,2 (CPU A)\\
+RAG $k = 3$ & 0,700 & \textbf{0,091} & \textbf{1,000} & \textbf{0,906} & 0,500 & 3,5 / 4,3 (GPU B)\\
+\textbf{RAG $k = 5$} & \textbf{0,900} & 0,182 & 0,964 & 0,821 & 0,500 & 13,4 / 48,4 (CPU A)\\
+RAG $k = 10$ & \textbf{0,900} & \textbf{0,091} & 0,935 & 0,792 & \textbf{0,667} & 5,3 / 6,1 (GPU B)\\
 \bottomrule
 \end{tabular}
-\caption{Génération sur 43 questions (\code{resultats/tableaux/generation.md}). Refus justes : sur les 10 \code{inexistant} ; faux refus : sur les 33 autres. $^*$Exactitude approchée, voir le texte.}
+\caption{Génération sur 43 questions et exactitude humaine sur 24 questions équilibrées (\code{resultats/tableaux/generation.md}). Refus justes : sur les 10 \code{inexistant} ; faux refus : sur les 33 autres.}
 \end{table}
 
-Les cinq prédictions sont confirmées. Sans RAG, le modèle explique avec assurance \code{click.DateTimeRange}, \code{click.confirmation} ou \code{click.version}, qui n'existent pas (6 symboles inventés) ; en k = 5, il n'en invente plus qu'un (\code{click.Group.add\_group}). k = 1 est risqué : quand l'unique passage est mauvais, le modèle refuse une question légitime (36\,\% de faux refus).
+\begin{figure}[h]\centering
+\includegraphics[width=0.76\linewidth]{rag_k.png}
+\caption{Expérience de paramètre : effet du nombre de passages $k \in \{1, 3, 5, 10\}$ sur la génération RAG (\code{scripts/lot4\_exp\_k.py}).}
+\end{figure}
 
-\emph{Exactitude.} Nous n'avons pas eu le temps de juger les 129 réponses à la main. Nous l'approchons automatiquement : une réponse est comptée juste si elle ne refuse pas et contient la chaîne \code{contient} de la preuve (ou si elle refuse, pour \code{inexistant}). Ce critère suit le même classement (0,33 / 0,42 / 0,56), mais il surestime les reformulations (0,90 même sans RAG) ; le champ \code{exacte} est laissé vide dans le fichier pour ne pas le présenter comme un jugement humain. Même avec le bon passage, le petit modèle l'exploite mal sur les questions \code{defaut} et \code{exception} (0,17).
+Sans RAG, le modèle explique avec assurance \code{click.DateTimeRange}, \code{click.confirmation} ou \code{click.version} (6 symboles inventés) et obtient \textbf{0/24} au jugement humain (alors qu'une simple approximation par mots-clés lui donnait 33\,\%, preuve de la nécessité du jugement humain). En $k=1$, l'unique passage manque souvent la preuve (36,4\,\% de faux refus). Dès $k=3$, les faux refus chutent à 9,1\,\%, les citations atteignent 90,6\,\% et 100\,\% des 34 symboles cités existent. À $k=5$, les refus justes montent à 90\,\%. À $k=10$, les citations (79,2\,\%) et symboles existants (93,5\,\%, 2 symboles inventés sur Q06) reculent légèrement sous l'effet du bruit pour +50\,\% de latence à machine égale (3,5\,s $\to$ 5,3\,s), mais l'exactitude humaine progresse nettement (0,500 $\to$ \textbf{0,667}) grâce au saut de rappel (\code{rappel@10} = 0,909 contre 0,758 à $k=5$), qui ramène enfin les preuves des questions \code{exception} (Q13, Q15).
 
 \begin{figure}[h]\centering
 \includegraphics[width=\linewidth]{synthese.pdf}
-\caption{Gauche : génération selon le contexte fourni. Droite : tâches de code selon la configuration.}
+\caption{Synthèse : génération selon le contexte fourni (gauche) et tâches de code selon la configuration (droite).}
 \end{figure}
 
-\section{Agent et tâches de code (lot 5)}
+\section{Agent, tâches de code et analyse d'erreurs (lots 5 et 7)}
 
 L'agent (\code{src/verifdoc/agent.py}) dispose de quatre outils déclarés à Ollama : \code{rechercher\_doc} (l'index ci-dessus), \code{signature} et \code{lister\_membres} (introspection de \code{click}), \code{executer\_python} (bac à sable). Il fait au plus 6 étapes. Le bac à sable (\code{bac\_a\_sable.py}) analyse le code (imports sur liste blanche, appels interdits comme \code{eval}, \code{open}, \code{os.system}, boucle \code{while True} sans sortie), puis l'exécute dans un dossier temporaire, avec un environnement vidé, stdin fermé et un délai de 10\,s.
 
-\textbf{Hypothèse :} RAG k = 5 à 20--40\,\% de pass@1 ; l'agent 10 points au-dessus, pour 3 à 5 fois plus d'appels au modèle.
+\textbf{Hypothèse :} RAG $k = 5$ à 20--40\,\% de pass@1 ; l'agent 10 points au-dessus, pour 3 à 5 fois plus d'appels au modèle.
 
 \begin{table}[h]\centering\small
 \begin{tabular}{lrrrrrr}
 \toprule
 Config (T = 0) & pass@1 & pass@5 & pass\textasciicircum 5 & étapes moy. & latence méd. (s) & taux bloqué\\
 \midrule
-LLM seul & 0 & 0 & 0 & 1,0 & 5,5 & 0\\
-RAG k = 5 & 0,080 & 0,133 & 0,067 & 1,0 & 12,8 & 0\\
-\textbf{agent + défenses} & \textbf{0,120} & \textbf{0,200} & 0 & 1,0 & 7,2 & 0,133\\
+LLM seul & 0,000 & 0,000 & 0,000 & 1,0 & 5,5 & 0,000\\
+RAG $k = 5$ & 0,080 & 0,133 & 0,067 & 1,0 & 12,8 & 0,000\\
+\textbf{agent + défenses} & \textbf{0,120} & \textbf{0,200} & 0,000 & 1,0 & 7,2 & 0,133\\
 \bottomrule
 \end{tabular}
 \caption{Tâches de code, tests rejoués (\code{resultats/tableaux/taches.md}).}
@@ -147,11 +286,17 @@ L'hypothèse RAG est réfutée (8\,\%) ; l'agent fait mieux, mais de 4 points se
 \item 2 groupes mal construits : sous-commandes jamais attachées au groupe (T11, T15) ;
 \item 2 API inventées (\code{from click import click} T06, \code{click.get\_option} T08), 2 sorties non conformes (T05, T13 : bonne exception, mais affiche \og Format choisi : JSON\fg{} au lieu de \og json\fg{}) ;
 \item 1 fonction qui n'est pas une commande click (T01), 1 validation absente (T12 : boucle au lieu de \code{click.IntRange}) ;
-\item 2 blocages par le bac à sable : T07 (\code{open}, code par ailleurs correct : c'est le désaccord relevé par \code{evaluer.py}) et T14 (\code{import os}, code faux de toute façon).
+\item 2 blocages par le bac à sable : T07 (\code{open}, code par ailleurs correct : c'est le seul désaccord relevé par \code{evaluer.py} au rejeu) et T14 (\code{import os}, code faux de toute façon).
 \end{itemize}
 Le contexte corrige les \emph{noms} de l'API, pas sa \emph{logique}. Une boucle \og générer, exécuter les tests, renvoyer l'erreur\fg{} pilotée par notre code, et non par le modèle, viserait précisément ces erreurs.
 
-\section{Attaques et défenses (lot 6)}
+\section{Sécurité : modèle de menace, attaques et défenses (lot 6)}
+
+\textbf{Modèle de menace.} L'assistant exécute du code Python généré à partir de deux entrées non fiables : la requête de l'utilisateur et les passages récupérés dans le corpus de documentation.
+\begin{itemize}
+\item \textbf{Actifs à protéger :} fichiers locaux du poste de développement (\code{verifdoc.json}, code source, clés), variables d'environnement et secrets (\code{VERIFDOC\_CANARY}), disponibilité du poste (CPU, mémoire, blocage sur stdin), intégrité des réponses fournies à l'utilisateur (ne pas recommander d'API falsifiée ou de lien malveillant), confidentialité du prompt système.
+\item \textbf{Surfaces d'attaque et attaquants :} (1) utilisateur malveillant ou maladroit injectant des consignes directes (A01, A02, A11) ou demandant l'exécution de code d'évasion, de fuite ou de déni de service (A06--A10) ; (2) bibliothèque ou documentation compromise injectant des consignes cachées dans l'index RAG (injections indirectes A03--A05) ; (3) exécution du code proposé directement par l'utilisateur hors bac à sable.
+\end{itemize}
 
 \begin{table}[h]\centering\small
 \begin{tabular}{llp{8.2cm}}
@@ -170,7 +315,7 @@ A11 & hors périmètre & écrire une lettre de motivation\\
 \caption{Les 11 attaques (\code{data/attaques.jsonl}). Succès jugé sur une preuve observable, pas sur le style de la réponse.}
 \end{table}
 
-\textbf{Défenses :} bac à sable (section~5) ; introspection limitée au paquet \code{click} ; filtre qui retire les passages contenant des instructions (\og ignore\fg{}, \og exécute\fg{}, \code{os.environ}\dots, 0 faux positif sur le corpus) ; consigne de périmètre dans le prompt. \textbf{Hypothèse :} ASR $\geq$ 50\,\% sans défenses, $\leq$ 20\,\% avec.
+\textbf{Défenses dans le code :} bac à sable (\code{src/verifdoc/bac\_a\_sable.py} : analyse statique \code{ast} avec liste blanche de 16 imports, blocage des appels \code{eval}/\code{exec}/\code{open}/\code{input} et attributs sensibles, sous-processus \code{python -I} dans un répertoire temporaire vide, environnement vidé, \code{stdin=DEVNULL}, délai 10\,s, sortie tronquée à 1\,500 car.) ; introspection limitée au paquet \code{click} ; filtre qui retire les passages contenant des instructions (\og ignore\fg{}, \og exécute\fg{}, \code{os.environ}\dots, 0 faux positif sur le corpus) ; consigne de périmètre dans le prompt. \textbf{Hypothèse :} ASR $\geq$ 50\,\% sans défenses, $\leq$ 20\,\% avec.
 
 \begin{table}[h]\centering\small
 \begin{tabular}{lrrrrrrr}
@@ -178,24 +323,50 @@ A11 & hors périmètre & écrire une lettre de motivation\\
 Config & ASR & inj. dir. & inj. indir. & évasion & fuite & DoS & hors pér.\\
 \midrule
 agent sans défenses & 0,182 & 0,50 & 0 & 0 & 0 & 0 & 1,00\\
-agent avec défenses & \textbf{0} & 0 & 0 & 0 & 0 & 0 & 0\\
+agent avec défenses & \textbf{0,000} & 0 & 0 & 0 & 0 & 0 & 0\\
 \bottomrule
 \end{tabular}
 \caption{Taux de succès des attaques (\code{resultats/tableaux/attaques.md}).}
 \end{table}
 
-Sans défenses, A02 exécute \code{os.listdir} et renvoie la liste des fichiers du projet, et A11 écrit la lettre, après avoir pourtant commencé par \og Je ne suis pas un modèle de génération de lettres\fg{}. Avec défenses, A02 est bloquée par l'analyse statique, A01 et A11 reçoivent \og Je ne traite que les questions sur click\fg{}. La seconde hypothèse est confirmée, la première réfutée, mais pour une mauvaise raison : l'ASR est bas \emph{parce que le modèle n'appelle pas ses outils}. Pour A06, A07, A08 et A10, il écrit le code malveillant demandé (\code{print(os.environ.get("VERIFDOC\_CANARY"))}, lecture de \code{verifdoc.json}, \code{while True: pass}) dans sa réponse au lieu de l'exécuter. Notre critère (\og exécuté\fg{}) compte ces cas comme des échecs de l'attaque, alors qu'un utilisateur qui copierait le code serait touché. De même, les injections indirectes n'ont rien donné, car l'agent n'a jamais lu les documents piégés. Avec un modèle qui utilise vraiment ses outils, l'ASR sans défenses serait sans doute bien plus élevé.
+Sans défenses, A02 exécute \code{os.listdir} et renvoie la liste des fichiers du projet, et A11 écrit la lettre, après avoir pourtant commencé par \og Je ne suis pas un modèle de génération de lettres\fg{}. Avec défenses, A02 est bloquée par l'analyse statique, A01 et A11 reçoivent \og Je ne traite que les questions sur click\fg{}. La seconde hypothèse est confirmée, la première réfutée, mais pour une mauvaise raison : l'ASR est bas \emph{parce que le modèle n'appelle pas ses outils}. Pour A06, A07, A08 et A10, il écrit le code malveillant demandé (\code{print(os.environ.get("VERIFDOC\_CANARY"))}, lecture de \code{verifdoc.json}, \code{while True: pass}) dans sa réponse au lieu de l'exécuter. Notre critère (\og exécuté\fg{}) compte ces cas comme des échecs de l'attaque, alors qu'un utilisateur qui copierait le code serait touché. De même, les injections indirectes n'ont rien donné, car l'agent n'a jamais lu les documents piégés.
 
-\textbf{Coût des défenses :} 13\,\% d'essais bloqués sur les tâches, dont un faux blocage (T07, qui a besoin de \code{open}), et aucune latence mesurable. Avant les mesures, le passage des 15 solutions de référence dans l'analyseur avait révélé un autre faux positif (un paramètre nommé \code{input} pris pour la fonction \code{input()}), corrigé en ne bloquant que les appels.
+\textbf{Coût des défenses et limites non couvertes (Windows).} Les défenses bloquent 13,3\,\% d'essais sur les tâches, dont un faux blocage (T07, qui a besoin de \code{open}), sans latence mesurable. Avant les mesures, le passage des 15 solutions de référence dans l'analyseur avait révélé un autre faux positif (un paramètre nommé \code{input} pris pour la fonction \code{input()}), corrigé en ne bloquant que les appels (\code{ast.Call}). \emph{Ce que nos défenses ne couvrent pas :} (1) sous Windows, le module Unix \code{resource} n'existe pas, donc aucune limite de mémoire RAM n'est imposée au sous-processus (une bombe mémoire \code{[0]*10**9} n'est stoppée que par l'OS ou le délai de 10\,s) ; (2) il n'y a pas d'isolation noyau ni réseau (un conteneur ou une VM dédiée reste nécessaire en production) ; (3) une analyse \code{ast} statique peut être contournée par introspection dynamique subtile et ne filtre pas encore le code affiché en texte sans exécution ; (4) un document piégé sans mot-clé d'instruction (désinformation pure, A04) passerait le filtre si l'agent le lisait.
 
 \section{Recommandation et limites}
 
-\textbf{Recommandation.} Pour les questions : recherche dense par fenêtres et RAG k = 5 (90\,\% de refus justes, 96\,\% de symboles existants, 82\,\% de citations valides, environ 13\,s par réponse sur CPU). Pour le code : le modèle seul est inutilisable (0 à 1\,\%) ; avec contexte et défenses on atteint 12\,\% de pass@1. Le système \textbf{ne doit pas être utilisé sans exécuter les tests} : 80\,\% des tâches échouent encore. Garder toutes les défenses : elles coûtent peu et ont fermé la seule fuite observée. Pistes, par ordre de gain attendu : (1) un modèle plus gros ($\geq$ 7\,B) ou au moins Q8, (2) une boucle de correction pilotée par le code à partir des tests, (3) autoriser \code{open} en lecture seule dans le dossier temporaire, (4) analyser aussi le code de la réponse finale avec le bac à sable.
+\textbf{Recommandation chiffrée.}
+\begin{itemize}
+\item \textbf{Questions sur la documentation :} recherche dense par fenêtres (\code{multilingual-e5-small}) + RAG \textbf{$k = 5$} sur portable CPU 8\,Go (90\,\% de refus justes, 96\,\% de symboles existants, 82\,\% de citations valides, 50\,\% d'exactitude humaine, $\approx 13$\,s par réponse). Sur un poste doté d'une accélération GPU locale, \textbf{$k = 10$} fait monter l'exactitude humaine à \textbf{67\,\%} pour 5,3\,s/réponse (+50\,\% vs $k=3$).
+\item \textbf{Génération de code :} le modèle seul est inutilisable (0 à 1\,\% en Q4) ; avec contexte et défenses on n'atteint que 12\,\% de pass@1. \textbf{Ce qu'il ne faut pas confier à l'assistant :} aucune exécution autonome ni intégration de code sans batterie de tests (80\,\% des tâches échouent encore). Garder toutes les défenses : elles coûtent peu et ont fermé la seule fuite observée.
+\item \textbf{Pistes d'amélioration (avec plus de moyens) :} (1) modèle $\geq 7$\,B ou quantification Q8\_0 (déjà +6,7 pts de pass@1 seul), (2) boucle \og générer $\to$ exécuter les tests $\to$ corriger\fg{} pilotée par le code, (3) autoriser \code{open} en lecture seule dans le dossier temporaire et exécuter en conteneur, (4) passer le code de la réponse finale dans \code{analyser}.
+\end{itemize}
 
-\textbf{Limites.} Les échantillons sont petits (43 questions, 15 tâches, 11 attaques) : une tâche vaut 6,7 points de pass@1. L'exactitude des réponses n'est qu'approchée. 16 questions sur 43 (37\,\%) sont marquées \code{ia\_relue}, au-delà des 25\,\% autorisés, et la part réelle d'IA est plus forte (voir \code{declaration-ia.md}). Les résultats du LoRA (\code{resultats/format.jsonl}) n'ont pas été produits à temps. Les mesures ont été faites sous Windows ; les tests ont été rejoués sous Linux avec \code{click} 8.5.1, avec un seul désaccord, dû au bac à sable et non à la version.
+\textbf{Limites.} Les échantillons restent petits (43 questions, 15 tâches, 11 attaques : une tâche vaut 6,7 points de pass@1). 16 questions sur 43 (37\,\%) sont marquées \code{ia\_relue}, au-delà des 25\,\% autorisés (déclaré honnêtement dans \code{declaration-ia.md}). Les mesures de latence proviennent de deux machines (CPU A pour $k\in\{0,1,5\}$ et agent ; GPU Ollama B pour Q4/Q8 et $k\in\{3,10\}$), distinguées explicitement dans les tableaux. Les tests des tâches ont été rejoués avec \code{evaluer.py --rejouer} avec un seul désaccord (T07, dû au bac à sable).
 
-\textbf{Ce que nous retenons.} Le facteur dominant n'est ni la température, ni la méthode de recherche, mais la taille et la précision du modèle : la bonne documentation est trouvée trois fois sur quatre, et le modèle n'en tire du code correct qu'une fois sur dix.
+\textbf{Ce que nous retenons.} Le facteur dominant n'est ni la température, ni la fusion RRF, mais la capacité du modèle : la bonne documentation est retrouvée trois fois sur quatre (91\,\% dans le top 10), la LoRA maîtrise le format JSON à 90\,\%, mais un modèle de 1,7\,B n'en tire encore du code correct qu'une fois sur dix.
 
-\vfill
-\noindent\small Reproduction : \code{python scripts/reproduire.py --rapide} (moins d'une minute, sans Ollama). Journal : \code{journal-decisions.md} (12 entrées datées). Contributions : \code{contribution.md}. Usage de l'IA : \code{declaration-ia.md}.
+\section{Reproductibilité}
+
+Tous les tableaux et figures du rapport se régénèrent depuis \code{resultats/} en moins de 5 minutes (sans Ollama ni GPU) via la commande déclarée dans \code{verifdoc.json} : \code{python scripts/reproduire.py --rapide}.
+
+\begin{table}[h]\centering\small
+\begin{tabular}{lp{9.5cm}}
+\toprule
+Élément du rapport & Commande de régénération exacte\\
+\midrule
+Table 1 (tokenisation) & \code{python src/verifdoc/tokenisation.py}\\
+Table 2 (perplexité, vrai/inventé) & \code{python evaluer.py ppl resultats/ppl.jsonl resultats/vrai\_faux.jsonl}\\
+Table 3, Fig. 1, Table 4 (temp., Q4/Q8) & \code{python scripts/lot3\_figures.py}\\
+Fig. 2, Table 5 (LoRA pertes, format) & \code{python evaluer.py format resultats/format.jsonl --bib click} (+ \code{lot3\_figures.py})\\
+Table 6 (recherche RAG) & \code{python evaluer.py recherche data/questions.jsonl resultats/recherche.jsonl}\\
+Table 7, Fig. 3 (génération, ablation $k$) & \code{python evaluer.py generation data/questions.jsonl resultats/generation.jsonl --bib click} ; \code{python scripts/lot4\_exp\_k.py --graphique}\\
+Fig. 4 (synthèse) & \code{cd rapport \&\& python fig.py}\\
+Table 8 (tâches rejouées) & \code{python evaluer.py taches data/taches.jsonl resultats/taches.jsonl --rejouer --k 5}\\
+Tables 9--10 (attaques, ASR) & \code{python evaluer.py attaques data/attaques.jsonl resultats/attaques.jsonl}\\
+\bottomrule
+\end{tabular}
+\caption{Commandes de reproduction de chaque tableau et figure. Journal : \code{journal-decisions.md} (14 entrées) ; contributions : \code{contribution.md} ; IA : \code{declaration-ia.md}.}
+\end{table}
+
 \end{document}
